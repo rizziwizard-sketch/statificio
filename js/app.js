@@ -457,23 +457,31 @@ async function bulk(daStato, versoStato, condizione, azione, etichetta, opzione 
   const nota = typeof res === "string" ? res : res.nota;
   if (res && res.check) lst = base.filter((x) => condizione(x) || opzione.cond(x));
   if (!lst.length) { toast("Nessuna tavola selezionata"); return; }
-  const writes = [];
+  const writes = []; let fatte = 0; const saltate = [];
   for (const x of lst) {
     const cur = S.M.calcola(x.t.id, x.d);
-    if (cur.impronta !== x.r.impronta) continue;
-    const rec = { ...x.r, stato: versoStato, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(x.r, azione, nota) };
+    const cambiato = cur.impronta !== x.r.impronta;
+    if (cambiato && versoStato === "validata") { saltate.push(`${x.t.codice} ${etichettaData(x.t.per, x.d)} (dati cambiati dopo la verifica)`); continue; }
+    if (cambiato && cur.esito === "errore") { saltate.push(`${x.t.codice} ${etichettaData(x.t.per, x.d)} (errori bloccanti)`); continue; }
+    fatte++;
+    const rec = { ...x.r, ...(cambiato ? datiCorrenti(cur) : {}), stato: versoStato, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(x.r, azione, cambiato ? `${nota ? nota + " · " : ""}dati aggiornati (impronta ${x.r.impronta} → ${cur.impronta})` : nota) };
     if (versoStato === "verificata") rec.nota_verifica = nota;
     S.stati.set(keyOf(x.t.id, x.d), rec);
     if (S.db) writes.push(S.db.doc("stati/" + keyOf(x.t.id, x.d)).set(rec));
     if (writes.length >= 12) await Promise.all(writes.splice(0));
   }
   await Promise.all(writes);
-  await logEvento(`${azione}: ${lst.length} tavole del ${S.anno}`);
-  toast(`${lst.length} tavole aggiornate`); renderTab();
+  if (fatte) await logEvento(`${azione}: ${fatte} tavole del ${S.anno}`);
+  if (saltate.length) modal(`<div class="box-head"><h2>${fatte} tavole aggiornate, ${saltate.length} non aggiornate</h2><button class="btn small" data-close>Chiudi</button></div><p style="margin:0">Queste tavole sono rimaste nello stato precedente:</p><div class="tbl-wrap"><table><tbody>${saltate.map((x) => `<tr><td>${esc(x)}</td></tr>`).join("")}</tbody></table></div>`);
+  else toast(`${fatte} tavole aggiornate`);
+  renderTab();
 }
 $("#tvBulkSend").addEventListener("click", () => bulk(["elaborata", "respinta"], "in_verifica", (x) => x.r.esito !== "errore", "Inviata in verifica", "Invia in verifica"));
 $("#tvBulkVer").addEventListener("click", () => bulk(["in_verifica"], "verificata", (x) => x.r.esito === "ok", "Verifica approvata", "Approva la verifica", { cond: (x) => x.r.esito === "avviso", label: "Approva anche le {n} tavole con avvisi (la nota diventa la motivazione)" }));
 $("#tvBulkVal").addEventListener("click", () => bulk(["verificata"], "validata", () => true, "Validazione autorizzata", "Autorizza la validazione"));
+
+/** Dati aggiornati di una tavola da registrare nello stato (dopo un ricalcolo). */
+const datiCorrenti = (r) => ({ esito: r.esito, n_err: r.controlli.filter((c) => c.livello === "errore").length, n_avv: r.controlli.filter((c) => c.livello === "avviso").length, osservazioni: r.osservazioni, impronta: r.impronta });
 
 /** Prossima transizione del workflow per una tavola, con il ruolo che la può eseguire. */
 function prossimaAzione(r) {
@@ -508,11 +516,12 @@ function renderDettaglio() {
   const nErr = r.controlli.filter((c) => c.livello === "errore").length, nAvv = r.controlli.filter((c) => c.livello === "avviso").length;
   const ruolo = S.ruolo;
   const A = [];
-  const btn = (id, label, cls, ok, why) => `<button class="btn ${cls}" id="${id}" ${ok ? "" : "disabled"} title="${esc(ok ? "" : why)}">${label}</button>`;
+  const motivi = [];
+  const btn = (id, label, cls, ok, why) => { if (!ok && why && !why.startsWith("Richiede il ruolo")) motivi.push(`${label}: ${why}`); return `<button class="btn ${cls}" id="${id}" ${ok ? "" : "disabled"} title="${esc(ok ? "" : why)}">${label}</button>`; };
   if (st === "da" || st === "elaborata" || st === "respinta") A.push(btn("acElab", st === "da" ? "Elabora" : "Rielabora", "", ruolo === "operatore", "Richiede il ruolo Operatore"));
-  if (st === "elaborata" || st === "respinta") A.push(btn("acSend", "Invia in verifica", "brand", ruolo === "operatore" && nErr === 0 && !cambiato, ruolo !== "operatore" ? "Richiede il ruolo Operatore" : nErr ? "Correggi prima gli errori bloccanti" : "Rielabora: i dati sono cambiati"));
-  if (st === "in_verifica") { A.push(btn("acRej", "Respingi", "", ruolo === "verificatore", "Richiede il ruolo Verificatore")); A.push(btn("acVer", "Approva la verifica", "brand", ruolo === "verificatore" && !cambiato, ruolo !== "verificatore" ? "Richiede il ruolo Verificatore" : "I dati sono cambiati: va rielaborata")); }
-  if (st === "verificata") { A.push(btn("acRej", "Respingi", "", ruolo === "responsabile" || ruolo === "verificatore", "Richiede il ruolo Verificatore o Responsabile")); A.push(btn("acVal", "Autorizza la validazione", "primary", ruolo === "responsabile" && !cambiato, ruolo !== "responsabile" ? "Richiede il ruolo Responsabile" : "I dati sono cambiati: va rielaborata")); }
+  if (st === "elaborata" || st === "respinta") A.push(btn("acSend", "Invia in verifica", "brand", ruolo === "operatore" && nErr === 0, ruolo !== "operatore" ? "Richiede il ruolo Operatore" : "ci sono errori bloccanti da correggere (rettifica o modifica manuale)"));
+  if (st === "in_verifica") { A.push(btn("acRej", "Respingi", "", ruolo === "verificatore", "Richiede il ruolo Verificatore")); A.push(btn("acVer", "Approva la verifica", "brand", ruolo === "verificatore" && nErr === 0, ruolo !== "verificatore" ? "Richiede il ruolo Verificatore" : "con i dati attuali la tavola ha errori bloccanti: respingila")); }
+  if (st === "verificata") { A.push(btn("acRej", "Respingi", "", ruolo === "responsabile" || ruolo === "verificatore", "Richiede il ruolo Verificatore o Responsabile")); if (cambiato) A.push(btn("acBack", "Rimanda in verifica", "brand", ruolo === "responsabile" || ruolo === "verificatore", "Richiede il ruolo Verificatore o Responsabile")); A.push(btn("acVal", "Autorizza la validazione", "primary", ruolo === "responsabile" && !cambiato, ruolo !== "responsabile" ? "Richiede il ruolo Responsabile" : "i dati sono cambiati dopo la verifica: rimandala in verifica")); }
   if (st === "validata") A.push(btn("acRev", "Revoca la validazione", "", ruolo === "responsabile", "Richiede il ruolo Responsabile"));
   A.push(`<button class="btn" id="acCsv">Esporta CSV</button>`);
   const late = scadenza(t.survey, data) < OGGI && !xmlDi(surveyOf(t), data).length;
@@ -525,9 +534,10 @@ function renderDettaglio() {
     </div>
     <div class="card">
       <div class="card-head"><div class="steps">${stepHtml}</div><div>${pill(st)}</div></div>
-      ${cambiato ? `<div class="banner err">I dati sono cambiati dopo l'ultima elaborazione (impronta ${esc(rec.impronta)} → ${esc(r.impronta)}): rielabora la tavola prima di farla avanzare.</div>` : ""}
+      ${cambiato ? `<div class="banner">I dati sono cambiati dall'ultimo passaggio (impronta ${esc(rec.impronta)} → ${esc(r.impronta)}). ${st === "in_verifica" ? "Approvando la verifica registri i valori attuali, che vedi qui sotto." : st === "verificata" ? "Per autorizzare la validazione la tavola deve prima tornare in verifica." : st === "validata" ? "La tavola validata non segue più i dati: revoca la validazione per aggiornarla." : "Rielabora o invia in verifica: verranno registrati i valori attuali."}</div>` : ""}
       ${st === "da" ? '<div class="banner info">La tavola non è ancora stata elaborata: i dati qui sotto sono un\'anteprima calcolata dai file del fondo.</div>' : ""}
       <div class="actions-row">${A.join("")}</div>
+      ${motivi.length ? `<p class="muted" style="margin:0;font-size:12.5px">${motivi.map(esc).join(" · ")}</p>` : ""}
       ${(() => { const a = prossimaAzione(rec); if (!a || !a.verso || a.ruolo === S.ruolo || cambiato) return ""; return `<div class="hint">Prossimo passo: <b>${esc(a.label)}</b>, di competenza del ${esc(RUOLI[a.ruolo])}.<button class="btn small" id="acRole" data-r="${a.ruolo}">Passa al ruolo ${esc(RUOLI[a.ruolo])}</button></div>`; })()}
       ${r.modifiche ? `<div class="banner">${r.modifiche} valori modificati a mano: le celle evidenziate in arancione mostrano il valore calcolato al passaggio del mouse.</div>` : ""}
     </div>
@@ -552,6 +562,7 @@ function renderDettaglio() {
   on("acElab", () => elaboraSingola(tav, data));
   on("acSend", () => transizione(tav, data, "in_verifica", "Inviata in verifica", { titolo: "Invia in verifica", etichetta: "Nota per il Verificatore (facoltativa)" }));
   on("acVer", () => transizione(tav, data, "verificata", "Verifica approvata", { titolo: "Approva la verifica", testo: nAvv ? `La tavola ha ${nAvv} avvisi: motiva perché li accetti.` : "", etichetta: "Esito della verifica", obbligatoria: nAvv > 0, classe: "brand" }));
+  on("acBack", () => transizione(tav, data, "in_verifica", "Rimandata in verifica", { titolo: "Rimanda in verifica", testo: "La tavola torna al Verificatore con i dati attuali.", etichetta: "Motivo", obbligatoria: true, conferma: "Rimanda in verifica" }));
   on("acRej", () => transizione(tav, data, "respinta", "Respinta", { titolo: "Respingi la tavola", etichetta: "Motivo", obbligatoria: true, conferma: "Respingi" }));
   on("acVal", () => transizione(tav, data, "validata", "Validazione autorizzata", { titolo: "Autorizza la validazione", testo: "Dopo la validazione la tavola entra nel file XML della rilevazione.", etichetta: "Nota (facoltativa)", conferma: "Autorizza" }));
   on("acRev", () => transizione(tav, data, "elaborata", "Validazione revocata", { titolo: "Revoca la validazione", etichetta: "Motivo", obbligatoria: true, conferma: "Revoca" }));
@@ -738,8 +749,13 @@ async function transizione(tav, data, verso, azione, nOpts) {
   if (nota === null) return;
   const prev = S.stati.get(key) || prev0;
   const r = S.M.calcola(tav, data);
-  if (prev.impronta !== r.impronta && verso !== "elaborata" && verso !== "respinta") { toast("I dati sono cambiati: rielabora la tavola", true); return; }
-  const rec = { ...prev, stato: verso, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(prev, azione, nota) };
+  const cambiato = prev.impronta !== r.impronta;
+  // Se i dati sono cambiati dopo l'ultimo passaggio, chi invia o approva la verifica registra i valori attuali;
+  // l'autorizzazione alla validazione invece richiede una nuova verifica.
+  if (cambiato && verso === "validata") { toast("I dati sono cambiati dopo la verifica: rimanda la tavola in verifica", true); return; }
+  if (cambiato && (verso === "in_verifica" || verso === "verificata") && r.esito === "errore") { toast("Con i dati attuali la tavola ha errori bloccanti: va respinta e corretta", true); return; }
+  const notaStoria = cambiato ? `${nota ? nota + " · " : ""}dati aggiornati (impronta ${prev.impronta} → ${r.impronta})` : nota;
+  const rec = { ...prev, ...(cambiato ? datiCorrenti(r) : {}), stato: verso, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(prev, azione, notaStoria) };
   if (verso === "verificata") rec.nota_verifica = nota;
   if (verso === "validata") rec.validata_il = nowIso();
   try {
