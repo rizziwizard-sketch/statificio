@@ -266,3 +266,43 @@ pre.xml .tg{color:#8fc7e0}pre.xml .at{color:#c9dd6b}pre.xml .vl{color:#f3b26b}
 .split.wide{grid-template-columns:minmax(0,1fr)}
 .split.wide>div:last-child{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
 #app .mn-wrap{max-height:none}
+/* palette degli stati: grigio, giallo, arancione, rosso */
+.st-da{background:#e4e7eb}
+.st-elaborata{background:#f4d35e}
+.st-in_verifica{background:#f6a93b}
+.st-verificata{background:#e8741e}
+.st-validata{background:#4f5866}
+.st-respinta{background:#c4262e}
+.cell{color:#fff}
+.cell.st-da{color:#7a8494}
+.cell.st-elaborata{color:#5c4a05}
+.cell.st-in_verifica{color:#5a3604}
+.cell.dim{opacity:.13}
+.cell.late{box-shadow:inset 0 0 0 2px #c4262e}
+.cr-filtri{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fbfcfd}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #d9dde4;background:#fff;border-radius:999px;padding:6px 12px 6px 8px;font-weight:600;font-size:13px;cursor:pointer}
+.chip i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.chip b{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:700}
+.chip[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.legend.mk{font-size:12px}
+.legend .sw{width:18px;height:16px;border-radius:4px;display:inline-grid;place-items:center;font-size:10px;font-weight:800;font-style:normal;color:#fff}
+.legend .sw.st-elaborata{color:#5c4a05}
+.legend .sw.late{box-shadow:inset 0 0 0 2px #c4262e}
+/* produzione di prova: elenco tavole */
+.pv-list{display:grid;gap:10px;max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px}
+.pv-grp{display:grid;gap:2px}
+.pv-grp .gh{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:13px;padding:4px 6px}
+.pv-grp label{display:grid;grid-template-columns:20px 64px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13px}
+.pv-grp label:hover{background:#f4f5f8}
+.pv-grp label.off{opacity:.55}
+.pv-grp input{accent-color:var(--brand);width:16px;height:16px}
+/* modifica manuale */
+td.mod,.mod-v{background:#fff4d6!important;box-shadow:inset 3px 0 0 #e8741e}
+.ed{width:100%;min-width:90px;text-align:right;border:1px solid #e8741e;border-radius:6px;padding:4px 6px;font:inherit;font-variant-numeric:tabular-nums}
+.card.editing{border-color:#e8741e;box-shadow:0 0 0 3px #fdeee3}
+.hint{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#4a5566;background:#f7f8fa;border:1px dashed #cdd3dc;border-radius:10px;padding:8px 12px}
+.pill.s-yel{color:#6b5408;background:#fdf3cf;border-color:#f1dc8a}
+.pill.s-amb{color:#8a4f05;background:#feeccd;border-color:#f8cf8c}
+.pill.s-ora{color:#a2470b;background:#fde4d0;border-color:#f6bf96}
+.pill.s-gry{color:#fff;background:#4f5866;border-color:#4f5866}

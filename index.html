@@ -82,7 +82,16 @@
         </table></div>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Matrice tavole × periodi</h2><span class="muted" style="font-size:12.5px">Fai clic su una cella per aprire la tavola · bordo rosso: scadenza superata senza file XML</span></div>
+        <div class="card-head"><h2>Matrice tavole × periodi</h2><span class="muted" style="font-size:12.5px">Fai clic su una cella per aprire la tavola</span></div>
+        <div class="cr-filtri">
+          <div class="field"><span class="lab">Stato · fai clic per filtrare</span><div class="chips" id="crChips"></div></div>
+          <div class="grid4" style="align-items:end">
+            <div class="field"><label for="crSv">Rilevazione</label><select class="input" id="crSv"><option value="">Tutte</option></select></div>
+            <div class="field"><label for="crEsito">Controlli</label><select class="input" id="crEsito"><option value="">Tutti</option><option value="anomalie">Con anomalie aperte</option><option value="errore">Con errori</option><option value="avviso">Con avvisi</option><option value="ritardo">Scadenza superata</option></select></div>
+            <div class="field"><span class="lab">&nbsp;</span><button class="btn small" id="crReset" style="justify-self:start">Azzera i filtri</button></div>
+          </div>
+          <div class="legend mk"><b>Legenda</b><span><i class="sw st-validata">✓</i>Validata</span><span><i class="sw st-elaborata">△</i>Con avvisi</span><span><i class="sw st-elaborata">!</i>Con errori</span><span><i class="sw st-da late"></i>Bordo rosso: scadenza superata senza file XML</span><span><i class="sw st-da"></i>Celle larghe: tavole trimestrali e annuali</span></div>
+        </div>
         <div class="scroll-x"><div class="matrix" id="crMatrix"></div></div>
       </div>
       <div class="split">
@@ -105,7 +114,7 @@
       </div>
       <div class="tiles" id="dtTiles"></div>
       <div class="card">
-        <div class="card-head"><h2>File sorgente</h2></div>
+        <div class="card-head"><h2>Sorgente Dati</h2></div>
         <div class="tbl-wrap"><table>
           <thead><tr><th>File</th><th>Contenuto</th><th class="r">Record</th><th>Copertura</th><th>Alimenta</th><th class="r">Dimensione</th><th></th></tr></thead>
           <tbody id="dtFiles"><tr><td colspan="7"><div class="loading"><span class="spinner dark"></span> Caricamento dei file del fondo…</div></td></tr></tbody>
@@ -124,12 +133,16 @@
           <p>Popola le tavole dai file del fondo ed esegue subito i controlli formali e di quadratura. Ogni tavola elaborata entra nel processo di verifica; quelle già validate restano intatte, a meno che tu non scelga di rielaborarle.</p></div>
       </div>
       <div class="card">
-        <h2>1 · Anno e rilevazioni</h2>
+        <h2>1 · Periodo e tavole da produrre</h2>
         <div class="grid4">
           <div class="field"><span class="lab">Anno</span><div class="seg" data-anno></div></div>
-          <div class="field" style="grid-column:span 3"><label for="pvPeriodo">Data contabile</label><select class="input" id="pvPeriodo"></select></div>
+          <div class="field" style="grid-column:span 2"><label for="pvPeriodo">Periodo di riferimento</label><select class="input" id="pvPeriodo"></select></div>
+          <div class="field"><span class="lab">Periodicità</span><div class="seg" id="pvPer"><button data-v="" aria-pressed="true">Tutte</button><button data-v="M" aria-pressed="false">Mensili</button><button data-v="T" aria-pressed="false">Trimestrali</button><button data-v="A" aria-pressed="false">Annuali</button></div></div>
         </div>
-        <div class="field"><span class="lab">Rilevazioni da elaborare</span><div class="actions-row" id="pvSurvey"></div></div>
+        <p class="muted" style="margin:0" id="pvRegola"></p>
+        <div class="card-head" style="margin-top:4px"><span class="lab muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Tavole dovute nel periodo <span id="pvSelInfo"></span></span>
+          <div class="actions-row"><button class="btn small" id="pvAll">Seleziona tutte</button><button class="btn small" id="pvNone">Deseleziona tutte</button></div></div>
+        <div class="pv-list" id="pvList"></div>
         <label class="check"><input type="checkbox" id="pvRival"> Rielabora anche le tavole già verificate o validate (tornano in stato Elaborata se i dati cambiano)</label>
       </div>
       <div class="card">
@@ -166,7 +179,7 @@
           </div>
           <div class="actions-row"><span class="muted" id="tvInfo"></span><span style="flex:1"></span>
             <button class="btn small" id="tvBulkSend">Invia in verifica le elaborate senza errori</button>
-            <button class="btn small" id="tvBulkVer">Approva le verifiche senza rilievi</button>
+            <button class="btn small" id="tvBulkVer">Approva le verifiche</button>
             <button class="btn small" id="tvBulkVal">Autorizza le verificate</button></div>
           <div class="tbl-wrap"><table>
             <thead><tr><th>Tavola</th><th>Titolo</th><th>Rilevazione</th><th>Periodo</th><th class="r">Osservazioni</th><th>Controlli</th><th>Stato</th><th>Aggiornata</th><th></th></tr></thead>

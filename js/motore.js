@@ -602,15 +602,29 @@ function creaMotore(D, opts = {}) {
   }
   const COMP_OF_MANDATO = (cod) => (F.mandati.find((m) => m.cod === cod) || {}).comparto;
 
+  // Modifiche manuali: { "tav|data": [{ voce, k, campo?, v }] }. k identifica l'osservazione (JSON delle
+  // dimensioni) o la riga disaggregata (JSON dei campi non numerici); campo è il campo numerico della riga.
+  const mods = (tav, d) => (opts.modifiche ? opts.modifiche()[tav + "|" + d] : null) || [];
+  const chiaveRiga = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([kk]) => NUMDEC[kk] === undefined && !kk.startsWith("_"))));
+  function applicaModifiche(cubi, lst) {
+    for (const m of lst) {
+      const c = cubi.find((x) => x.voce === m.voce); if (!c) continue;
+      if (c.obs) { const o = c.obs.find((x) => JSON.stringify(x.dims) === m.k); if (o) { o._orig = o.v; o.v = m.v; o._mod = true; } }
+      else { const o = c.righe.find((x) => chiaveRiga(x) === m.k); if (o && m.campo) { o._orig = o._orig || {}; o._orig[m.campo] = o[m.campo]; o[m.campo] = m.v; o._mod = true; } }
+    }
+    return cubi;
+  }
   function calcola(tav, d) {
-    const k = tav + "|" + d + "|" + JSON.stringify(rett());
+    const ml = mods(tav, d);
+    const k = tav + "|" + d + "|" + JSON.stringify(rett()) + "|" + JSON.stringify(ml);
     if (cache.has(k)) return cache.get(k);
     const t = CATALOGO.find((x) => x.id === tav);
-    const cubi = CALC[tav] ? CALC[tav](d) : [];
+    const cubi = applicaModifiche(CALC[tav] ? CALC[tav](d) : [], ml);
     const controlli = [...controlliFormali(tav, cubi), ...controlliSpecifici(tav, d, cubi)];
     const n = cubi.reduce((s, c) => s + (c.obs || c.righe).length, 0);
-    const esito = controlli.some((c) => c.livello === "errore") ? "errore" : controlli.some((c) => c.livello === "avviso") ? "avviso" : "ok";
-    const res = { tav, data: d, survey: surveyCode(t.survey), cubi, controlli, osservazioni: n, esito, impronta: impronta(cubi) };
+    if (ml.length) controlli.push({ livello: "avviso", testo: `${ml.length} valori modificati a mano rispetto al calcolo dai dati del fondo` });
+    const esito2 = controlli.some((c) => c.livello === "errore") ? "errore" : controlli.some((c) => c.livello === "avviso") ? "avviso" : "ok";
+    const res = { tav, data: d, survey: surveyCode(t.survey), cubi, controlli, osservazioni: n, esito: esito2, impronta: impronta(cubi), modifiche: ml.length };
     cache.set(k, res);
     return res;
   }
@@ -622,7 +636,7 @@ function creaMotore(D, opts = {}) {
   }
 
   return {
-    fondo: F, surveyCode, calcola, comparto, attivo,
+    fondo: F, surveyCode, calcola, comparto, attivo, chiaveRiga,
     tavole: () => CATALOGO, date: (t, anni) => dateContabili(CATALOGO.find((x) => x.id === t).per, anni),
     svuotaCache: () => cache.clear(),
     decodifica(dim, v) {

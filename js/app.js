@@ -24,8 +24,8 @@ const OGGI = localDate();
 
 const RUOLI = { operatore: "Operatore", verificatore: "Verificatore", responsabile: "Responsabile" };
 const STATI = {
-  da: { t: "Da elaborare", c: "off" }, elaborata: { t: "Elaborata", c: "warn" }, respinta: { t: "Respinta", c: "ko" },
-  in_verifica: { t: "In verifica", c: "run" }, verificata: { t: "Verificata", c: "on" }, validata: { t: "Validata", c: "on" },
+  da: { t: "Da elaborare", c: "off" }, elaborata: { t: "Elaborata", c: "s-yel" }, respinta: { t: "Respinta", c: "ko" },
+  in_verifica: { t: "In verifica", c: "s-amb" }, verificata: { t: "Verificata", c: "s-ora" }, validata: { t: "Validata", c: "s-gry" },
 };
 const ESITI = { ok: ["on", "Senza rilievi"], avviso: ["warn", "Avvisi"], errore: ["ko", "Errori"] };
 const { CATALOGO, SURVEY, etichettaData, scadenza, NUMDEC, NON_DOVUTE_NOTE } = StatMotore;
@@ -36,7 +36,8 @@ const S = {
   D: null, M: null, sizes: {}, anno: 2026, ruolo: "operatore",
   stati: new Map(), elab: [], xml: [], eventi: [], rett: {},
   db: null, assets: null, downloads: null, persist: false,
-  detail: null, detailPage: {}, running: false, vista: "schede",
+  detail: null, detailPage: {}, running: false, vista: "schede", mod: {}, edit: null,
+  crStati: new Set(), pvPer: "", pvSel: null,
 };
 
 // ------------------------------------------------------------------ util UI
@@ -59,10 +60,11 @@ const pill = (stato) => `<span class="pill ${STATI[stato].c}">${STATI[stato].t}<
 const pillEsito = (e) => (e ? `<span class="pill ${ESITI[e][0]}">${ESITI[e][1]}</span>` : '<span class="muted">—</span>');
 
 /** Chiede una nota in una finestra della pagina (alert/prompt non sono disponibili). */
-function chiediNota({ titolo, testo, etichetta = "Nota", obbligatoria = false, conferma = "Conferma", classe = "primary" }) {
+function chiediNota({ titolo, testo, etichetta = "Nota", obbligatoria = false, conferma = "Conferma", classe = "primary", check = null, checkObbliga = false }) {
   return new Promise((resolve) => {
     modal(`<div class="box-head"><div><h2>${esc(titolo)}</h2>${testo ? `<p class="muted" style="margin:6px 0 0">${testo}</p>` : ""}</div><button class="btn small" data-close>Chiudi</button></div>
       <div class="field"><label for="mNota">${esc(etichetta)}${obbligatoria ? " (obbligatoria)" : ""}</label><textarea class="input" id="mNota" style="font-family:inherit;font-size:14px"></textarea></div>
+      ${check ? `<label class="check"><input type="checkbox" id="mChk"> ${esc(check)}</label>` : ""}
       <div class="err" id="mErr"></div>
       <div class="actions-row" style="justify-content:flex-end"><button class="btn" data-close>Annulla</button><button class="btn ${classe}" id="mOk">${esc(conferma)}</button></div>`);
     let done = false;
@@ -71,8 +73,9 @@ function chiediNota({ titolo, testo, etichetta = "Nota", obbligatoria = false, c
     $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") fine(null); }, { once: true });
     $("#mOk").addEventListener("click", () => {
       const v = $("#mNota").value.trim();
-      if (obbligatoria && !v) { $("#mErr").textContent = "Scrivi una nota per proseguire"; return; }
-      closeModal(); fine(v);
+      const ck = check ? $("#mChk").checked : false;
+      if ((obbligatoria || (checkObbliga && ck)) && !v) { $("#mErr").textContent = "Scrivi una nota per proseguire"; return; }
+      closeModal(); fine(check ? { nota: v, check: ck } : v);
     });
     setTimeout(() => $("#mNota").focus(), 30);
   });
@@ -109,7 +112,7 @@ function renderTab(tab = tabCorrente()) {
   renderCounts();
 }
 let renderTimer = null;
-const renderSoon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(() => renderTab(), 60); };
+const renderSoon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(() => { if (!S.edit) renderTab(); }, 60); }; // durante una modifica manuale non si ridisegna, per non perdere i valori digitati
 
 // anno
 function renderAnni() {
@@ -158,6 +161,7 @@ async function connectStore() {
   db.collection("elaborazioni").orderBy("creato_il", "desc").limit(100).onSnapshot((snap) => { S.elab = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderSoon(); }, () => {});
   db.collection("xml").orderBy("creato_il", "desc").limit(300).onSnapshot((snap) => { S.xml = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderSoon(); }, () => {});
   db.collection("eventi").orderBy("ts", "desc").limit(60).onSnapshot((snap) => { S.eventi = snap.docs.map((d) => d.data()); renderSoon(); }, () => {});
+  db.collection("modifiche").onSnapshot((snap) => { S.mod = Object.fromEntries(snap.docs.map((d) => { const x = d.data(); return [x.tav + "|" + x.data, x.valori || []]; })); S.modDocs = Object.fromEntries(snap.docs.map((d) => [d.data().tav + "|" + d.data().data, d.data()])); S.M && S.M.svuotaCache(); if (!S.edit) renderSoon(); }, () => {});
   db.collection("rettifiche").onSnapshot((snap) => { S.rett = Object.fromEntries(snap.docs.map((d) => [d.data().id, d.data()])); S.M && S.M.svuotaCache(); renderSoon(); }, () => {});
 }
 function storeFallback() { S.db = null; S.persist = false; renderStoreMsg(); }
@@ -213,22 +217,35 @@ function renderControl() {
       <td class="r num">${cc.validata}/${l.length}</td><td class="r num">${a.filter((x) => xmlDi(x.code, x.d).length).length}/${a.length}</td>
       <td>${nx ? `<span class="${late ? "pill ko" : "num"}">${fmtDate(nx.scad)}</span> <span class="muted" style="font-size:12px">${esc(etichettaData(SURVEY[sv].per, nx.d))}</span>` : '<span class="pill on">Completata</span>'}</td></tr>`;
   }).join("");
-  // matrice
+  // matrice con filtri
+  renderCrFiltri(lst);
+  const fSv = $("#crSv").value, fEs = $("#crEsito").value;
+  const passa = (t, d, r, late) => {
+    const st = r ? r.stato : "da";
+    if (S.crStati.size && !S.crStati.has(st)) return false;
+    if (fEs === "anomalie" && !(r && r.stato !== "validata" && r.esito !== "ok")) return false;
+    if ((fEs === "errore" || fEs === "avviso") && !(r && r.stato !== "validata" && r.esito === fEs)) return false;
+    if (fEs === "ritardo" && !late) return false;
+    return true;
+  };
   const MESI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
   let h = `<div class="hd" style="text-align:left;padding-left:6px">Tavola</div>` + MESI.map((m) => `<div class="hd">${m}</div>`).join("");
-  let grp = "";
+  let grp = "", nVis = 0;
+  const filtrato = S.crStati.size || fEs;
   for (const t of APPL) {
+    if (fSv && t.survey !== fSv) continue;
+    const span = { M: 1, T: 3, A: 12 }[t.per];
+    const celle = S.M.date(t.id, [S.anno]).map((d) => { const r = statoDi(t.id, d); const late = scadenza(t.survey, d) < OGGI && !xmlDi(surveyOf(t), d).length; return { d, r, late, ok: passa(t, d, r, late) }; });
+    if (filtrato && !celle.some((c) => c.ok)) continue;
     if (t.gruppo + t.survey !== grp) { grp = t.gruppo + t.survey; h += `<div class="grp">${esc(S.M.surveyCode(t.survey))} · ${esc(SURVEY[t.survey].nome)}</div>`; }
     h += `<div class="rl" title="${esc(t.titolo)}"><b>${esc(t.codice)}</b><span>${esc(t.titolo)}</span></div>`;
-    const span = { M: 1, T: 3, A: 12 }[t.per];
-    for (const d of S.M.date(t.id, [S.anno])) {
-      const r = statoDi(t.id, d); const st = r ? r.stato : "da";
-      const late = scadenza(t.survey, d) < OGGI && !xmlDi(surveyOf(t), d).length;
+    for (const { d, r, late, ok } of celle) {
+      const st = r ? r.stato : "da"; if (ok) nVis++;
       const mark = r && r.stato !== "validata" && r.esito === "errore" ? "!" : r && r.stato !== "validata" && r.esito === "avviso" ? "△" : st === "validata" ? "✓" : "";
-      h += `<button class="cell st-${st}${late ? " late" : ""}" style="grid-column:span ${span}" data-open="${esc(t.id)}|${d}" title="${esc(t.codice + " · " + etichettaData(t.per, d) + " · " + STATI[st].t)}">${span >= 3 ? `<span class="x">${esc(etichettaData(t.per, d))}</span>&nbsp;` : ""}${mark}</button>`;
+      h += `<button class="cell st-${st}${late ? " late" : ""}${ok ? "" : " dim"}" style="grid-column:span ${span}" data-open="${esc(t.id)}|${d}" title="${esc(t.codice + " · " + etichettaData(t.per, d) + " · " + STATI[st].t + (r && r.esito !== "ok" ? " · " + ESITI[r.esito][1] : "") + (late ? " · scadenza superata" : ""))}">${span >= 3 ? `<span class="x">${esc(etichettaData(t.per, d))}</span>&nbsp;` : ""}${mark}</button>`;
     }
   }
-  $("#crMatrix").innerHTML = h;
+  $("#crMatrix").innerHTML = filtrato && !nVis ? '<p class="muted" style="grid-column:1/-1;margin:8px 6px">Nessuna tavola corrisponde ai filtri.</p>' : h;
   $$("#crMatrix [data-open]").forEach((b) => b.addEventListener("click", () => { const [t, d] = b.dataset.open.split("|"); apriDettaglio(t, d); }));
   // anomalie
   const anom = lst.map(({ t, d }) => ({ t, d, r: statoDi(t.id, d) })).filter((x) => x.r && x.r.stato !== "validata" && x.r.esito !== "ok");
@@ -239,6 +256,18 @@ function renderControl() {
   // log
   $("#crLog").innerHTML = S.eventi.length ? S.eventi.slice(0, 14).map((e) => `<div class="ev"><span class="t">${esc(fmtDateTime(e.ts))}</span><span><b>${esc(RUOLI[e.ruolo] || e.ruolo)}</b> · ${esc(e.testo)}</span></div>`).join("") : '<p class="muted" style="margin:0">Le attività di elaborazione, verifica, validazione e produzione dei file compariranno qui.</p>';
 }
+
+function renderCrFiltri(lst) {
+  const sel = $("#crSv");
+  if (sel.options.length <= 1) sel.innerHTML += Object.keys(SURVEY).filter((sv) => APPL.some((t) => t.survey === sv)).map((sv) => `<option value="${sv}">${S.M.surveyCode(sv)} · ${SURVEY[sv].nome}</option>`).join("");
+  const fSv = sel.value;
+  const c = riepilogo(lst.filter(({ t }) => !fSv || t.survey === fSv));
+  $("#crChips").innerHTML = ["da", "elaborata", "in_verifica", "verificata", "validata", "respinta"].map((k) => `<button class="chip" data-st="${k}" aria-pressed="${S.crStati.has(k)}"><i class="st-${k}"></i>${STATI[k].t}<b>${c[k]}</b></button>`).join("");
+  $$("#crChips .chip").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.st; S.crStati.has(k) ? S.crStati.delete(k) : S.crStati.add(k); renderControl(); }));
+}
+$("#crSv").addEventListener("change", () => renderControl());
+$("#crEsito").addEventListener("change", () => renderControl());
+$("#crReset").addEventListener("click", () => { S.crStati.clear(); $("#crSv").value = ""; $("#crEsito").value = ""; renderControl(); });
 
 // ------------------------------------------------------------------ DATI DEL FONDO
 const FILES = [
@@ -295,25 +324,48 @@ function anteprimaFile(f) {
 }
 
 // ------------------------------------------------------------------ PRODUZIONE DI PROVA
-let pvSel = new Set(["AM", "AT", "AA", "BL", "DT", "DA", "ST"]);
+// Tavole dovute: per un mese le mensili; a fine trimestre anche le trimestrali; a dicembre anche le annuali.
+function pvEleggibili() {
+  const per = $("#pvPeriodo").value.slice(2) || null;
+  return APPL.filter((t) => (!S.pvPer || t.per === S.pvPer) && (!per || S.M.date(t.id, [S.anno]).includes(per)));
+}
 function pvItems() {
-  const per = $("#pvPeriodo").value;
-  return items(S.anno, (t) => pvSel.has(t.survey)).filter(({ d }) => !per || d === per.slice(2));
+  const per = $("#pvPeriodo").value.slice(2) || null;
+  return pvEleggibili().filter((t) => S.pvSel.has(t.id)).flatMap((t) => S.M.date(t.id, [S.anno]).filter((d) => !per || d === per).map((d) => ({ t, d })));
 }
 function renderProva() {
+  if (!S.pvSel) S.pvSel = new Set(APPL.map((t) => t.id));
   const sel = $("#pvPeriodo"); const prev = sel.value;
-  const dates = [...new Set(items(S.anno).map((x) => x.d))].sort();
-  sel.innerHTML = `<option value="">Tutte le date contabili del ${S.anno}</option>` + dates.map((d) => `<option value="P:${d}">${fmtDate(d)}</option>`).join("");
+  const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+  sel.innerHTML = `<option value="">Tutto l'anno ${S.anno}</option>` + StatMotore.dateContabili("M", [S.anno]).map((d, i) => `<option value="P:${d}">${MESI[i]} ${S.anno} · fine periodo ${fmtDate(d)}${(i + 1) % 3 === 0 ? (i === 11 ? " · mensili, trimestrali e annuali" : " · mensili e trimestrali") : " · mensili"}</option>`).join("");
   if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
-  $("#pvSurvey").innerHTML = Object.keys(SURVEY).filter((sv) => APPL.some((t) => t.survey === sv)).map((sv) => `<label class="check" style="border:1px solid var(--line);border-radius:10px;padding:7px 11px"><input type="checkbox" data-sv="${sv}" ${pvSel.has(sv) ? "checked" : ""}> <span class="sv-tag">${S.M.surveyCode(sv)}</span> ${esc(SURVEY[sv].nome)}</label>`).join("");
-  $$("#pvSurvey input").forEach((i) => i.addEventListener("change", () => { i.checked ? pvSel.add(i.dataset.sv) : pvSel.delete(i.dataset.sv); pvCount(); }));
+  $$("#pvPer button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === S.pvPer)));
+  const per = sel.value.slice(2) || null;
+  $("#pvRegola").textContent = per
+    ? `Al ${fmtDate(per)} sono dovute ${+per.slice(5, 7) === 12 ? "le tavole mensili, trimestrali e annuali" : +per.slice(5, 7) % 3 === 0 ? "le tavole mensili e trimestrali" : "solo le tavole mensili"}${S.pvPer ? ", filtrate per periodicità" : ""}.`
+    : `Tutte le date contabili del ${S.anno}: 12 fine mese per le mensili, 4 fine trimestre per le trimestrali, il 31/12 per le annuali${S.pvPer ? ", filtrate per periodicità" : ""}.`;
+  const el = pvEleggibili();
+  let h = "";
+  for (const sv of Object.keys(SURVEY)) {
+    const tv = el.filter((t) => t.survey === sv); if (!tv.length) continue;
+    h += `<div class="pv-grp"><div class="gh"><input type="checkbox" data-grp="${sv}" ${tv.every((t) => S.pvSel.has(t.id)) ? "checked" : ""} aria-label="Seleziona tutte le tavole ${S.M.surveyCode(sv)}"><span class="sv-tag">${S.M.surveyCode(sv)}</span>${esc(SURVEY[sv].nome)}</div>
+      ${tv.map((t) => { const ds = S.M.date(t.id, [S.anno]).filter((d) => !per || d === per); const c = riepilogo(ds.map((d) => ({ t, d }))); return `<label class="${S.pvSel.has(t.id) ? "" : "off"}"><input type="checkbox" data-tav="${esc(t.id)}" ${S.pvSel.has(t.id) ? "checked" : ""}><b class="mono">${esc(t.codice)}</b><span>${esc(t.titolo)}</span><span class="muted" style="font-size:12px">${ds.length} ${ds.length === 1 ? "periodo" : "periodi"}</span><span>${c.validata === ds.length ? pill("validata") : c.da === ds.length ? pill("da") : `<span class="muted" style="font-size:12px">${c.validata}/${ds.length} validate</span>`}</span></label>`; }).join("")}</div>`;
+  }
+  $("#pvList").innerHTML = h || '<p class="muted" style="margin:6px">Nessuna tavola dovuta con questa combinazione di periodo e periodicità.</p>';
+  $$("#pvList [data-tav]").forEach((i) => i.addEventListener("change", () => { i.checked ? S.pvSel.add(i.dataset.tav) : S.pvSel.delete(i.dataset.tav); renderProva(); }));
+  $$("#pvList [data-grp]").forEach((i) => i.addEventListener("change", () => { for (const t of el.filter((x) => x.survey === i.dataset.grp)) i.checked ? S.pvSel.add(t.id) : S.pvSel.delete(t.id); renderProva(); }));
+  const nSel = el.filter((t) => S.pvSel.has(t.id)).length;
+  $("#pvSelInfo").textContent = `· ${nSel} di ${el.length} selezionate`;
   pvCount();
   const hist = S.elab;
   $("#pvHist").innerHTML = hist.length ? hist.slice(0, 40).map((e) => `<tr><td>${fmtDateTime(e.creato_il)}</td><td>${e.anno}</td><td>${(e.survey || []).map((s) => `<span class="sv-tag">${esc(s)}</span>`).join(" ")}</td><td>${e.data ? fmtDate(e.data) : "Tutte"}</td><td class="r num">${e.tavole}</td><td class="r num">${e.ok}</td><td class="r num">${e.avvisi}</td><td class="r num">${e.errori}</td><td>${esc(RUOLI[e.ruolo] || "")}</td><td class="r num">${fmtDur(e.durata_ms || 0)}</td></tr>`).join("")
-    : `<tr><td colspan="10" class="muted">Nessuna elaborazione ancora: scegli anno e rilevazioni e avviala.</td></tr>`;
+    : `<tr><td colspan="10" class="muted">Nessuna elaborazione ancora: scegli periodo e tavole e avviala.</td></tr>`;
 }
-$("#pvPeriodo").addEventListener("change", () => pvCount());
-function pvCount() { const n = pvItems().length; $("#pvCount").textContent = `${n} tavole`; $("#pvGo").disabled = !n || S.running || S.ruolo !== "operatore"; $("#pvGo").title = S.ruolo !== "operatore" ? "Richiede il ruolo Operatore" : ""; }
+$("#pvPeriodo").addEventListener("change", () => renderProva());
+$$("#pvPer button").forEach((b) => b.addEventListener("click", () => { S.pvPer = b.dataset.v; renderProva(); }));
+$("#pvAll").addEventListener("click", () => { for (const t of pvEleggibili()) S.pvSel.add(t.id); renderProva(); });
+$("#pvNone").addEventListener("click", () => { for (const t of pvEleggibili()) S.pvSel.delete(t.id); renderProva(); });
+function pvCount() { const n = pvItems().length; $("#pvCount").textContent = `${n} tavole × periodo`; $("#pvGo").disabled = !n || S.running || S.ruolo !== "operatore"; $("#pvGo").title = S.ruolo !== "operatore" ? "Richiede il ruolo Operatore" : ""; }
 
 $("#pvGo").addEventListener("click", async () => {
   if (S.running) return;
@@ -347,7 +399,7 @@ $("#pvGo").addEventListener("click", async () => {
     await Promise.all(writes);
     const durata = Date.now() - t0;
     const per = $("#pvPeriodo").value;
-    const el = { creato_il: nowIso(), anno: S.anno, survey: [...pvSel].map((s) => S.M.surveyCode(s)), data: per ? per.slice(2) : null, tavole: lst.length, ok: cnt.ok, avvisi: cnt.avviso, errori: cnt.errore, saltate: cnt.saltate, ruolo: S.ruolo, durata_ms: durata };
+    const el = { creato_il: nowIso(), anno: S.anno, survey: [...new Set(lst.map((x) => surveyOf(x.t)))], data: per ? per.slice(2) : null, tavole: lst.length, ok: cnt.ok, avvisi: cnt.avviso, errori: cnt.errore, saltate: cnt.saltate, ruolo: S.ruolo, durata_ms: durata };
     if (S.db) await S.db.collection("elaborazioni").doc(id).set(el); else S.elab.unshift({ id, ...el });
     await logEvento(`Elaborazione di prova ${S.anno}: ${lst.length - cnt.saltate} tavole elaborate (${cnt.errore} con errori, ${cnt.avviso} con avvisi)${cnt.saltate ? `, ${cnt.saltate} già in lavorazione lasciate invariate` : ""}`);
     $("#pvBar").classList.add("done");
@@ -382,8 +434,9 @@ function renderTavole() {
     const r = statoDi(t.id, d);
     return `<tr><td><b>${esc(t.codice)}</b></td><td>${esc(t.titolo)}</td><td><span class="sv-tag">${esc(surveyOf(t))}</span></td><td>${esc(etichettaData(t.per, d))}</td>
       <td class="r num">${r ? fmtNum(r.osservazioni) : "—"}</td><td>${pillEsito(r && r.esito)}</td><td>${pill(r ? r.stato : "da")}</td><td class="muted" style="font-size:12.5px">${r ? fmtDateTime(r.aggiornato_il) : "—"}</td>
-      <td class="actions"><button class="btn small" data-open="${esc(t.id)}|${d}">Apri</button></td></tr>`;
+      <td class="actions">${(() => { const a = r && prossimaAzione(r); return a && a.verso && a.ruolo === S.ruolo ? `<button class="btn small brand" data-act="${esc(t.id)}|${d}">${esc(a.label)}</button>` : ""; })()}<button class="btn small" data-open="${esc(t.id)}|${d}">Apri</button></td></tr>`;
   }).join("") || `<tr><td colspan="9" class="muted">Nessuna tavola corrisponde ai filtri.</td></tr>`;
+  $$("#tvRows [data-act]").forEach((b) => b.addEventListener("click", () => { const [tv, d] = b.dataset.act.split("|"); const a = prossimaAzione(statoDi(tv, d)); transizione(tv, d, a.verso, a.azione, a.opts); }));
   $$("#tvRows [data-open]").forEach((b) => b.addEventListener("click", () => { const [t, d] = b.dataset.open.split("|"); apriDettaglio(t, d); }));
   $("#tvNonDovute").innerHTML = "Non dovute per un fondo negoziale: " + CATALOGO.filter((t) => !t.applicabile).map((t) => `Tav. ${esc(t.codice)} ${esc(t.titolo)} (${esc(t.motivo.toLowerCase())})`).join("; ") + ". " + esc(NON_DOVUTE_NOTE);
   const can = (r) => ({ op: S.ruolo === "operatore", ver: S.ruolo === "verificatore", resp: S.ruolo === "responsabile" })[r];
@@ -394,11 +447,16 @@ function renderTavole() {
 ["#fSurvey", "#fStato", "#fEsito"].forEach((s) => $(s).addEventListener("change", renderTavole));
 $("#fCerca").addEventListener("input", renderTavole);
 
-async function bulk(daStato, versoStato, condizione, azione, etichetta) {
-  const lst = filtroTavole().map(({ t, d }) => ({ t, d, r: statoDi(t.id, d) })).filter((x) => x.r && daStato.includes(x.r.stato) && condizione(x));
-  if (!lst.length) { toast("Nessuna tavola, tra quelle filtrate, è pronta per questa azione"); return; }
-  const nota = await chiediNota({ titolo: `${etichetta}: ${lst.length} tavole`, testo: "L'azione vale per le tavole visibili con i filtri correnti.", etichetta: "Nota (facoltativa)", conferma: etichetta });
-  if (nota === null) return;
+async function bulk(daStato, versoStato, condizione, azione, etichetta, opzione = null) {
+  const base = filtroTavole().map(({ t, d }) => ({ t, d, r: statoDi(t.id, d) })).filter((x) => x.r && daStato.includes(x.r.stato));
+  let lst = base.filter(condizione);
+  if (!lst.length && !(opzione && base.length)) { toast("Nessuna tavola, tra quelle filtrate, è pronta per questa azione"); return; }
+  const extra = opzione ? base.filter((x) => !condizione(x) && opzione.cond(x)).length : 0;
+  const res = await chiediNota({ titolo: `${etichetta}: ${lst.length} tavole`, testo: `L'azione vale per le tavole visibili con i filtri correnti.${extra ? ` Altre ${extra} tavole hanno avvisi.` : ""}`, etichetta: "Nota", conferma: etichetta, check: extra ? opzione.label.replace("{n}", extra) : null, checkObbliga: true });
+  if (res === null) return;
+  const nota = typeof res === "string" ? res : res.nota;
+  if (res && res.check) lst = base.filter((x) => condizione(x) || opzione.cond(x));
+  if (!lst.length) { toast("Nessuna tavola selezionata"); return; }
   const writes = [];
   for (const x of lst) {
     const cur = S.M.calcola(x.t.id, x.d);
@@ -414,16 +472,25 @@ async function bulk(daStato, versoStato, condizione, azione, etichetta) {
   toast(`${lst.length} tavole aggiornate`); renderTab();
 }
 $("#tvBulkSend").addEventListener("click", () => bulk(["elaborata", "respinta"], "in_verifica", (x) => x.r.esito !== "errore", "Inviata in verifica", "Invia in verifica"));
-$("#tvBulkVer").addEventListener("click", () => bulk(["in_verifica"], "verificata", (x) => x.r.esito === "ok", "Verifica approvata", "Approva"));
+$("#tvBulkVer").addEventListener("click", () => bulk(["in_verifica"], "verificata", (x) => x.r.esito === "ok", "Verifica approvata", "Approva la verifica", { cond: (x) => x.r.esito === "avviso", label: "Approva anche le {n} tavole con avvisi (la nota diventa la motivazione)" }));
 $("#tvBulkVal").addEventListener("click", () => bulk(["verificata"], "validata", () => true, "Validazione autorizzata", "Autorizza la validazione"));
+
+/** Prossima transizione del workflow per una tavola, con il ruolo che la può eseguire. */
+function prossimaAzione(r) {
+  if (!r) return { verso: null, ruolo: "operatore", label: "Elabora" };
+  if ((r.stato === "elaborata" || r.stato === "respinta") && r.esito !== "errore") return { verso: "in_verifica", ruolo: "operatore", label: "Invia in verifica", azione: "Inviata in verifica", opts: { titolo: "Invia in verifica", etichetta: "Nota per il Verificatore (facoltativa)" } };
+  if (r.stato === "in_verifica") return { verso: "verificata", ruolo: "verificatore", label: "Approva la verifica", azione: "Verifica approvata", opts: { titolo: "Approva la verifica", testo: r.esito === "avviso" ? `La tavola ha ${r.n_avv || ""} avvisi: motiva perché li accetti.` : "", etichetta: "Esito della verifica", obbligatoria: r.esito === "avviso", classe: "brand" } };
+  if (r.stato === "verificata") return { verso: "validata", ruolo: "responsabile", label: "Autorizza la validazione", azione: "Validazione autorizzata", opts: { titolo: "Autorizza la validazione", testo: "Dopo la validazione la tavola entra nel file XML della rilevazione.", etichetta: "Nota (facoltativa)", conferma: "Autorizza" } };
+  return null;
+}
 
 // ------------------------------------------------------------------ TAVOLE: dettaglio
 function apriDettaglio(tav, data) {
-  S.detail = { tav, data }; S.detailPage = {};
+  S.detail = { tav, data }; S.detailPage = {}; S.edit = null;
   if (tabCorrente() !== "tavole") showTab("tavole"); else renderDettaglio();
   window.scrollTo(0, 0);
 }
-function chiudiDettaglio() { S.detail = null; $("#tvDetail").classList.add("hidden"); $("#tvList").classList.remove("hidden"); }
+function chiudiDettaglio() { S.detail = null; S.edit = null; $("#tvDetail").classList.add("hidden"); $("#tvList").classList.remove("hidden"); }
 
 function renderDettaglio() {
   const { tav, data } = S.detail;
@@ -461,11 +528,13 @@ function renderDettaglio() {
       ${cambiato ? `<div class="banner err">I dati sono cambiati dopo l'ultima elaborazione (impronta ${esc(rec.impronta)} → ${esc(r.impronta)}): rielabora la tavola prima di farla avanzare.</div>` : ""}
       ${st === "da" ? '<div class="banner info">La tavola non è ancora stata elaborata: i dati qui sotto sono un\'anteprima calcolata dai file del fondo.</div>' : ""}
       <div class="actions-row">${A.join("")}</div>
+      ${(() => { const a = prossimaAzione(rec); if (!a || !a.verso || a.ruolo === S.ruolo || cambiato) return ""; return `<div class="hint">Prossimo passo: <b>${esc(a.label)}</b>, di competenza del ${esc(RUOLI[a.ruolo])}.<button class="btn small" id="acRole" data-r="${a.ruolo}">Passa al ruolo ${esc(RUOLI[a.ruolo])}</button></div>`; })()}
+      ${r.modifiche ? `<div class="banner">${r.modifiche} valori modificati a mano: le celle evidenziate in arancione mostrano il valore calcolato al passaggio del mouse.</div>` : ""}
     </div>
     <div class="split ${S.vista === "schema" ? "wide" : ""}" id="dtSplit">
       <div style="display:grid;gap:22px;min-width:0;align-content:start">
         <div class="actions-row"><span class="lab muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Consultazione</span>
-          <div class="seg" id="vistaSeg"><button data-v="schede" aria-pressed="${S.vista !== "schema"}">Schede</button><button data-v="schema" aria-pressed="${S.vista === "schema"}">Schema del manuale</button></div></div>
+          <div class="seg" id="vistaSeg"><button data-v="schede" aria-pressed="${S.vista !== "schema"}">Schede</button><button data-v="schema" aria-pressed="${S.vista === "schema"}">Formato Covip</button></div></div>
         <div style="display:grid;gap:22px;min-width:0" id="dtDati"></div></div>
       <div style="display:grid;gap:22px">
         <div class="card"><div class="card-head"><h2>Controlli</h2>${pillEsito(r.esito)}</div>
@@ -486,6 +555,7 @@ function renderDettaglio() {
   on("acRej", () => transizione(tav, data, "respinta", "Respinta", { titolo: "Respingi la tavola", etichetta: "Motivo", obbligatoria: true, conferma: "Respingi" }));
   on("acVal", () => transizione(tav, data, "validata", "Validazione autorizzata", { titolo: "Autorizza la validazione", testo: "Dopo la validazione la tavola entra nel file XML della rilevazione.", etichetta: "Nota (facoltativa)", conferma: "Autorizza" }));
   on("acRev", () => transizione(tav, data, "elaborata", "Validazione revocata", { titolo: "Revoca la validazione", etichetta: "Motivo", obbligatoria: true, conferma: "Revoca" }));
+  on("acRole", () => { S.ruolo = $("#acRole").dataset.r; try { localStorage.setItem("statificio.ruolo", S.ruolo); } catch {} renderRuolo(); renderDettaglio(); toast("Ora operi come " + RUOLI[S.ruolo]); });
   on("acCsv", () => saveFile(`${r.survey}_Tav_${t.codice}_${data.replace(/-/g, "")}.csv`, new Blob(["﻿" + csvTavola(r)], { type: "text/csv" })));
   $$("#vistaSeg button", box).forEach((b) => b.addEventListener("click", () => { S.vista = b.dataset.v; try { localStorage.setItem("statificio.vista", S.vista); } catch {} $$("#vistaSeg button", box).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); S.detailPage = {}; $("#dtSplit").classList.toggle("wide", S.vista === "schema"); renderDatiTavola(r, t); }));
   renderDatiTavola(r, t);
@@ -503,25 +573,92 @@ function renderDatiTavola(r, t) {
   if (S.vista === "schema") { renderSchema(r, t); return; }
   if (!r.cubi.length) { el.innerHTML = `<div class="card"><h2>Dati</h2><div class="empty" style="height:auto;padding:30px"><div>Nessun dato da segnalare per questo periodo.</div></div></div>`; return; }
   const DL = StatMotore.DIMLAB;
+  const rec = statoDi(r.tav, r.data);
+  const puo = S.ruolo === "operatore" && (!rec || rec.stato !== "validata");
+  const perche = S.ruolo !== "operatore" ? "Richiede il ruolo Operatore" : "Tavola validata: revoca la validazione per modificarla";
+  const inEdit = (ci) => S.edit && S.edit.tav === r.tav && S.edit.data === r.data && S.edit.ci === ci;
+  const bottoni = (c, ci) => inEdit(ci)
+    ? `<div class="actions-row">${c.obs ? (c.obs.some((o) => o._mod) ? `<button class="btn small" data-reset="${ci}">Ripristina i valori calcolati</button>` : "") : (c.righe.some((o) => o._mod) ? `<button class="btn small" data-reset="${ci}">Ripristina i valori calcolati</button>` : "")}<button class="btn small" data-cancel="${ci}">Annulla</button><button class="btn small primary" data-save="${ci}">Salva modifiche</button></div>`
+    : `<button class="btn small" data-edit="${ci}" ${puo && !S.edit ? "" : "disabled"} title="${esc(puo ? (S.edit ? "Termina prima la modifica in corso" : "Modifica i valori a mano") : perche)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>Modifica</button>`;
   el.innerHTML = r.cubi.map((c, ci) => {
+    const ed = inEdit(ci);
     if (c.obs) {
       const dims = [...new Set(c.obs.flatMap((o) => Object.keys(o.dims)))];
       const tot = c.obs.reduce((t, o) => t + o.v, 0);
-      return `<div class="card"><div class="voce-head"><code>${esc(c.voce)}</code><h3 style="font-size:15px">${esc(c.desc)}</h3><span class="muted" style="font-size:12.5px">${c.unita} · ${c.dec} decimali virtuali</span></div>
+      return `<div class="card ${ed ? "editing" : ""}"><div class="card-head"><div class="voce-head"><code>${esc(c.voce)}</code><h3 style="font-size:15px">${esc(c.desc)}</h3><span class="muted" style="font-size:12.5px">${c.unita} · ${c.dec} decimali virtuali</span></div>${bottoni(c, ci)}</div>
         <div class="tbl-wrap"><table><thead><tr>${dims.map((d) => `<th>${esc(DL[d] || d)}</th>`).join("")}<th class="r">Valore</th><th class="r">MISURA</th></tr></thead><tbody>
-        ${c.obs.map((o) => `<tr>${dims.map((d) => `<td>${esc(S.M.decodifica(d, o.dims[d]))}</td>`).join("")}<td class="r num"><b>${fmtNum(o.v, c.dec)}</b></td><td class="r num mono muted">${Math.round(o.v * 10 ** c.dec)}</td></tr>`).join("")}
-        ${c.obs.length > 1 && c.unita !== "%" && !c.voce.startsWith("C00007") && !c.voce.startsWith("C00123") ? `<tr><td colspan="${dims.length}" class="muted">Totale</td><td class="r num"><b>${fmtNum(tot, c.dec)}</b></td><td></td></tr>` : ""}</tbody></table></div></div>`;
+        ${c.obs.map((o, oi) => `<tr>${dims.map((d) => `<td>${esc(S.M.decodifica(d, o.dims[d]))}</td>`).join("")}<td class="r num ${o._mod ? "mod" : ""}" ${o._mod ? `title="Valore calcolato: ${esc(fmtNum(o._orig, c.dec))}"` : ""}>${ed ? `<input class="ed" data-o="${oi}" value="${esc(fmtNum(o.v, c.dec))}" inputmode="decimal" aria-label="Valore">` : `<b>${fmtNum(o.v, c.dec)}</b>`}</td><td class="r num mono muted">${Math.round(o.v * 10 ** c.dec)}</td></tr>`).join("")}
+        ${c.obs.length > 1 && c.unita !== "%" && !c.voce.startsWith("C00007") && !c.voce.startsWith("C00123") ? `<tr><td colspan="${dims.length}" class="muted">Totale</td><td class="r num"><b>${fmtNum(tot, c.dec)}</b></td><td></td></tr>` : ""}</tbody></table></div>
+        ${ed ? '<p class="muted" style="margin:0;font-size:12.5px">Scrivi i valori in formato italiano (1.234,56). Al salvataggio ti verrà chiesta una nota; la tavola torna in stato Elaborata e i controlli vengono rieseguiti.</p>' : ""}</div>`;
     }
     const cols = [...new Set(c.righe.slice(0, 50).flatMap((o) => Object.keys(o)))].filter((k) => !k.startsWith("_"));
-    return `<div class="card" data-ci="${ci}"><div class="card-head"><div class="voce-head"><code>${esc(c.voce)}</code><h3 style="font-size:15px">${esc(c.desc)}</h3><span class="muted" style="font-size:12.5px">${fmtNum(c.righe.length)} righe</span></div>
-      ${c.righe.length > 25 ? `<input class="input" data-q="${ci}" placeholder="Cerca nelle righe…" style="max-width:240px">` : ""}</div>
+    return `<div class="card ${ed ? "editing" : ""}" data-ci="${ci}"><div class="card-head"><div class="voce-head"><code>${esc(c.voce)}</code><h3 style="font-size:15px">${esc(c.desc)}</h3><span class="muted" style="font-size:12.5px">${fmtNum(c.righe.length)} righe</span></div>
+      <div class="actions-row">${c.righe.length > 25 ? `<input class="input" data-q="${ci}" placeholder="Cerca nelle righe…" style="max-width:220px" value="${esc((S.detailPage[ci] || {}).q || "")}">` : ""}${cols.some((k) => StatMotore.NUMDEC[k] !== undefined) ? bottoni(c, ci) : ""}</div></div>
       <div class="tbl-wrap" style="max-height:52vh"><table><thead><tr>${cols.map((k) => `<th class="${StatMotore.NUMDEC[k] !== undefined ? "r" : ""}">${esc(DL[k] || k)}</th>`).join("")}</tr></thead><tbody data-body="${ci}"></tbody></table></div>
-      <div class="pager" data-pager="${ci}"></div></div>`;
+      <div class="pager" data-pager="${ci}"></div>
+      ${ed ? '<p class="muted" style="margin:0;font-size:12.5px">Si modificano i campi numerici della pagina visibile; cambia pagina solo dopo aver salvato. Al salvataggio ti verrà chiesta una nota.</p>' : ""}</div>`;
   }).join("");
-  r.cubi.forEach((c, ci) => { if (c.righe) drawRighe(c, ci); });
-  $$("[data-q]", el).forEach((inp) => inp.addEventListener("input", () => { S.detailPage[inp.dataset.q] = { p: 0, q: inp.value.trim().toLowerCase() }; drawRighe(r.cubi[+inp.dataset.q], +inp.dataset.q); }));
+  r.cubi.forEach((c, ci) => { if (c.righe) drawRighe(c, ci, inEdit(ci)); });
+  $$("[data-q]", el).forEach((inp) => inp.addEventListener("input", () => { S.detailPage[inp.dataset.q] = { p: 0, q: inp.value.trim().toLowerCase() }; drawRighe(r.cubi[+inp.dataset.q], +inp.dataset.q, inEdit(+inp.dataset.q)); }));
+  $$("[data-edit]", el).forEach((b) => b.addEventListener("click", () => { S.edit = { tav: r.tav, data: r.data, ci: +b.dataset.edit }; renderDatiTavola(r, t); }));
+  $$("[data-cancel]", el).forEach((b) => b.addEventListener("click", () => { S.edit = null; renderDatiTavola(r, t); }));
+  $$("[data-save]", el).forEach((b) => b.addEventListener("click", () => salvaEdit(r, +b.dataset.save)));
+  $$("[data-reset]", el).forEach((b) => b.addEventListener("click", () => ripristinaEdit(r, +b.dataset.reset)));
 }
-// Vista "schema del manuale": voci in righe, comparti o mandati in colonna, variabili di
+const parseIt = (s) => { const t = String(s).trim().replace(/\s/g, "").replace(/\./g, "").replace(",", "."); return t === "" || t === "-" ? NaN : Number(t); };
+async function salvaEdit(r, ci) {
+  const c = r.cubi[ci]; const key = r.tav + "|" + r.data;
+  const lista = [...(S.mod[key] || [])];
+  const upsert = (voce, k, campo, v, orig) => {
+    const i = lista.findIndex((m) => m.voce === voce && m.k === k && (m.campo || null) === (campo || null));
+    if (Math.abs(v - orig) < 1e-9) { if (i >= 0) lista.splice(i, 1); return; }
+    const m = { voce, k, v, orig }; if (campo) m.campo = campo;
+    if (i >= 0) lista[i] = m; else lista.push(m);
+  };
+  let n = 0, errore = null;
+  const box = $(`#dtDati`);
+  if (c.obs) {
+    $$(`.card.editing input.ed[data-o]`, box).forEach((inp) => {
+      const o = c.obs[+inp.dataset.o]; const v = parseIt(inp.value);
+      if (!Number.isFinite(v)) { errore = errore || inp; return; }
+      const vr = Math.round(v * 10 ** c.dec) / 10 ** c.dec;
+      if (Math.abs(vr - o.v) > 1e-9) { n++; upsert(c.voce, JSON.stringify(o.dims), null, vr, o._mod ? o._orig : o.v); }
+    });
+  } else {
+    $$(`.card.editing input.ed[data-ri]`, box).forEach((inp) => {
+      const o = c.righe[+inp.dataset.ri]; const campo = inp.dataset.campo; const dec = StatMotore.NUMDEC[campo]; const v = parseIt(inp.value);
+      if (!Number.isFinite(v)) { errore = errore || inp; return; }
+      const vr = Math.round(v * 10 ** dec) / 10 ** dec;
+      if (Math.abs(vr - o[campo]) > 1e-9) { n++; upsert(c.voce, S.M.chiaveRiga(o), campo, vr, o._orig && o._orig[campo] !== undefined ? o._orig[campo] : o[campo]); }
+    });
+  }
+  if (errore) { errore.focus(); toast("Valore non numerico: correggilo prima di salvare", true); return; }
+  if (!n) { S.edit = null; renderDettaglio(); toast("Nessun valore cambiato"); return; }
+  const nota = await chiediNota({ titolo: `Salva ${n} ${n === 1 ? "valore modificato" : "valori modificati"}`, testo: `Voce ${esc(c.voce)} · ${esc(c.desc)}. La tavola torna in stato Elaborata e i controlli vengono rieseguiti.`, etichetta: "Nota della modifica", obbligatoria: true, conferma: "Salva modifiche" });
+  if (nota === null) return;
+  await registraModifiche(r, lista, nota, `Modifica manuale ${c.voce}: ${n} ${n === 1 ? "valore" : "valori"}`);
+}
+async function ripristinaEdit(r, ci) {
+  const c = r.cubi[ci]; const key = r.tav + "|" + r.data;
+  const nota = await chiediNota({ titolo: "Ripristina i valori calcolati", testo: `Le modifiche manuali della voce ${esc(c.voce)} vengono annullate e tornano i valori calcolati dai dati del fondo.`, etichetta: "Motivo", obbligatoria: true, conferma: "Ripristina" });
+  if (nota === null) return;
+  await registraModifiche(r, (S.mod[key] || []).filter((m) => m.voce !== c.voce), nota, `Ripristinati i valori calcolati di ${c.voce}`);
+}
+async function registraModifiche(r, lista, nota, azione) {
+  const key = r.tav + "|" + r.data; const k2 = keyOf(r.tav, r.data);
+  const doc = { tav: r.tav, data: r.data, valori: lista, aggiornato_il: nowIso(), storia: [...(((S.modDocs || {})[key] || {}).storia || []), { ts: nowIso(), ruolo: S.ruolo, nota, azione }].slice(-30) };
+  S.mod = { ...S.mod, [key]: lista }; S.modDocs = { ...(S.modDocs || {}), [key]: doc };
+  try { if (S.db) await S.db.collection("modifiche").doc(k2).set(doc); }
+  catch (e) { toast("Modifiche non salvate: " + (e.message || e), true); return; }
+  S.M.svuotaCache(); S.edit = null;
+  const nr = S.M.calcola(r.tav, r.data); const prev = S.stati.get(k2);
+  const rec = { ...(prev || { tav: r.tav, data: r.data, survey: nr.survey }), stato: "elaborata", esito: nr.esito, n_err: nr.controlli.filter((x) => x.livello === "errore").length, n_avv: nr.controlli.filter((x) => x.livello === "avviso").length, osservazioni: nr.osservazioni, impronta: nr.impronta, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(prev, azione, nota) };
+  try { await salvaStato(k2, rec); } catch (e) { toast("Stato non salvato: " + (e.message || e), true); }
+  const t = CATALOGO.find((x) => x.id === r.tav);
+  await logEvento(`Tav. ${t.codice} ${etichettaData(t.per, r.data)}: ${azione.toLowerCase()} — ${nota}`);
+  toast("Modifiche salvate"); renderDettaglio(); renderCounts();
+}
+// Vista "Formato Covip" (schema del Manuale): voci in righe, comparti o mandati in colonna, variabili di
 // classificazione come nel Manuale; righe disaggregate come tracciato con le variabili in colonna.
 const STRUTT = new Set(["COD_FONDO", "COD_SEZIONE", "COD_COMPARTO", "COD_MANDATO", "COD_CL_QUOTA"]);
 function varDesc(k) { const dm = StatMotore.DIMDOM[k]; return `${k}${dm && dm.startsWith("D0") ? ` (${dm})` : ""}`; }
@@ -545,7 +682,8 @@ function renderSchema(r, t) {
         const vars = [...new Set(c.obs.flatMap((o) => Object.keys(o.dims)).filter((k) => !STRUTT.has(k)))];
         const add = c.unita !== "%" && !["C0000700", "C0012300"].includes(c.voce);
         const cell = (obs) => { if (!obs.length) return ""; const v = obs.reduce((s, o) => s + o.v, 0); return fmtNum(v, c.dec); };
-        const val = (filt) => cols.map((col) => `<td class="r num">${cell(c.obs.filter((o) => (col.id === null || b.of(o) === col.id) && filt(o)))}</td>`).join("") + (tot ? `<td class="r num tot">${add ? cell(c.obs.filter(filt)) : ""}</td>` : "");
+        const td = (obs, cls = "") => `<td class="r num ${cls} ${obs.some((o) => o._mod) ? "mod" : ""}" ${obs.some((o) => o._mod) ? 'title="Contiene valori modificati a mano"' : ""}>${cell(obs)}</td>`;
+        const val = (filt) => cols.map((col) => td(c.obs.filter((o) => (col.id === null || b.of(o) === col.id) && filt(o)))).join("") + (tot ? (add ? td(c.obs.filter(filt), "tot") : '<td class="r num tot"></td>') : "");
         const sub = vars.length ? [...new Map(c.obs.map((o) => [JSON.stringify(vars.map((v) => o.dims[v])), o])).values()].sort((a, b) => vars.map((v) => String(a.dims[v]).padStart(6, "0")).join("|").localeCompare(vars.map((v) => String(b.dims[v]).padStart(6, "0")).join("|"))) : [];
         rows += `<tr class="${sub.length ? "mn-voce" : ""}"><td class="mono">${esc(c.voce.slice(0, 6))}</td><td class="mono">${esc(c.voce.slice(6))}</td><td>${esc(c.desc)}<span class="mn-u">${esc(c.unita)}</span></td><td class="mn-var">${vars.map((v) => esc(varDesc(v))).join("<br>") || "—"}</td>${sub.length && add ? val(() => true) : sub.length ? cols.map(() => "<td></td>").join("") + (tot ? "<td></td>" : "") : val(() => true)}</tr>`;
         for (const o of sub) {
@@ -569,17 +707,22 @@ function renderSchema(r, t) {
   r.cubi.forEach((c, ci) => drawRighe(c, ci));
   $$("[data-q]", el).forEach((inp) => inp.addEventListener("input", () => { S.detailPage[inp.dataset.q] = { p: 0, q: inp.value.trim().toLowerCase() }; drawRighe(r.cubi[+inp.dataset.q], +inp.dataset.q); }));
 }
-function drawRighe(c, ci) {
-  const DL = StatMotore.DIMLAB, ND = StatMotore.NUMDEC;
+function drawRighe(c, ci, ed = false) {
+  const ND = StatMotore.NUMDEC;
   const st = S.detailPage[ci] || { p: 0, q: "" };
   const cols = [...new Set(c.righe.slice(0, 50).flatMap((o) => Object.keys(o)))].filter((k) => !k.startsWith("_"));
   const rows = st.q ? c.righe.filter((o) => cols.some((k) => String(o[k] ?? "").toLowerCase().includes(st.q))) : c.righe;
   const PS = 25, pages = Math.max(1, Math.ceil(rows.length / PS)), p = Math.min(st.p, pages - 1);
-  $(`[data-body="${ci}"]`).innerHTML = rows.slice(p * PS, p * PS + PS).map((o) => `<tr${o._rett ? ' class="sel"' : ""}>${cols.map((k) => `<td class="${ND[k] !== undefined ? "r num" : ""}">${esc(ND[k] !== undefined ? fmtNum(o[k], ND[k]) : S.M.decodifica(k, o[k]))}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="muted">Nessuna riga.</td></tr>`;
+  const cella = (o, k) => {
+    if (ND[k] === undefined) return `<td>${esc(S.M.decodifica(k, o[k]))}</td>`;
+    const mod = o._orig && o._orig[k] !== undefined;
+    const ri = c.righe.indexOf(o);
+    return `<td class="r num ${mod ? "mod" : ""}" ${mod ? `title="Valore calcolato: ${esc(fmtNum(o._orig[k], ND[k]))}"` : ""}>${ed ? `<input class="ed" data-ri="${ri}" data-campo="${k}" value="${esc(fmtNum(o[k], ND[k]))}" inputmode="decimal" aria-label="${esc(k)}">` : esc(fmtNum(o[k], ND[k]))}</td>`;
+  };
+  $(`[data-body="${ci}"]`).innerHTML = rows.slice(p * PS, p * PS + PS).map((o) => `<tr${o._rett ? ' class="sel"' : ""}>${cols.map((k) => cella(o, k)).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="muted">Nessuna riga.</td></tr>`;
   const pg = $(`[data-pager="${ci}"]`);
-  pg.innerHTML = pages > 1 ? `<span class="muted">${fmtNum(rows.length)} righe · pagina ${p + 1} di ${pages}</span><button class="btn small" data-pp="-1" ${p ? "" : "disabled"}>←</button><button class="btn small" data-pp="1" ${p < pages - 1 ? "" : "disabled"}>→</button>` : "";
-  $$("[data-pp]", pg).forEach((b) => b.addEventListener("click", () => { S.detailPage[ci] = { ...st, p: p + +b.dataset.pp }; drawRighe(c, ci); }));
-  void DL;
+  pg.innerHTML = pages > 1 ? `<span class="muted">${fmtNum(rows.length)} righe · pagina ${p + 1} di ${pages}</span><button class="btn small" data-pp="-1" ${p && !ed ? "" : "disabled"}>←</button><button class="btn small" data-pp="1" ${p < pages - 1 && !ed ? "" : "disabled"}>→</button>` : "";
+  $$("[data-pp]", pg).forEach((b) => b.addEventListener("click", () => { S.detailPage[ci] = { ...st, p: p + +b.dataset.pp }; drawRighe(c, ci, ed); }));
 }
 
 async function elaboraSingola(tav, data) {
@@ -590,9 +733,10 @@ async function elaboraSingola(tav, data) {
   renderDettaglio(); renderCounts();
 }
 async function transizione(tav, data, verso, azione, nOpts) {
+  const key = keyOf(tav, data); const prev0 = S.stati.get(key);
   const nota = await chiediNota({ conferma: nOpts.conferma || nOpts.titolo, ...nOpts });
   if (nota === null) return;
-  const key = keyOf(tav, data); const prev = S.stati.get(key);
+  const prev = S.stati.get(key) || prev0;
   const r = S.M.calcola(tav, data);
   if (prev.impronta !== r.impronta && verso !== "elaborata" && verso !== "respinta") { toast("I dati sono cambiati: rielabora la tavola", true); return; }
   const rec = { ...prev, stato: verso, aggiornato_il: nowIso(), ruolo: S.ruolo, storia: storia(prev, azione, nota) };
@@ -604,7 +748,7 @@ async function transizione(tav, data, verso, azione, nOpts) {
     await logEvento(`Tav. ${t.codice} ${etichettaData(t.per, data)}: ${azione.toLowerCase()}${nota ? ` — ${nota}` : ""}`);
     toast(azione);
   } catch (e) { toast("Salvataggio non riuscito: " + (e.message || e), true); }
-  renderDettaglio(); renderCounts();
+  renderTab();
 }
 async function applicaRettifica(fix, tav, data) {
   const nota = await chiediNota({ titolo: "Applica la rettifica", testo: esc(fix.label) + ". La correzione resta registrata e la tavola viene rielaborata con il nuovo dato, insieme alle altre tavole della stessa data che ne dipendono.", etichetta: "Motivazione", obbligatoria: true, conferma: "Applica" });
@@ -843,7 +987,7 @@ async function boot() {
   connectStore();
   try {
     S.D = await caricaDati();
-    S.M = StatMotore.creaMotore(S.D, { rettifiche: () => S.rett });
+    S.M = StatMotore.creaMotore(S.D, { rettifiche: () => S.rett, modifiche: () => S.mod });
   } catch (e) {
     $("#bootLoading").outerHTML = `<div class="banner err">Impossibile caricare i dati del fondo: ${esc(e.message || e)}</div>`; return;
   }
