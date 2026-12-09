@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?> 
+<message xmlns:ns2="http://www.bankitalia.it/bolina/common/vo/cube" xmlns="http://www.bankitalia.it/bolina/common/vo/message">
+<header>
+<survey>AM3</survey> 
+<partner>E99999</partner>
+<initialDate>2015-01-31</initialDate>
+<timeProduction>2015-02-09 18:30:45</timeProduction>
+<type>SUBSTITUTION</type>
+</header>
+<content>
+<dataSegment id="OBSERVATION">
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id="AM3_C0000102" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000102" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COND_PROF" value="1" />
+<dim name="MISURA" value="1000" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000102" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000102" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COND_PROF" value="4" />
+<dim name=" MISURA " value="400" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000102" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000102" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COND_PROF" value="8" />
+<dim name=" MISURA " value="200" /> 
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000104" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000104" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" /> 
+<dim name="TIPO_ADE" value="1" /> 
+<dim name=" MISURA " value="900" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000104" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000104" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" /> 
+<dim name="TIPO_ADE" value="2" />
+<dim name=" MISURA " value="700" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000300" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000300" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010101" />
+<dim name="MISURA" value="180000" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000300" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000300" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010102" />
+<dim name="MISURA" value="100000" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000500" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000500" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010101" />
+<dim name="MISURA" value="10800000" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000500" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000500" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010102" />
+<dim name="MISURA" value="6000000" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000700" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000700" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010101" />
+<dim name="MISURA" value="12100" />
+</obs>
+</cube>
+<cube xmlns="http://www.bankitalia.it/bolina/common/vo/cube" id=" AM3_C0000700" lastObsId="0">
+<obs id="0">
+<dim name="ENTE_SEGN" value="E99999" />
+<dim name="VOCESOTVOCE" value="C0000700" />
+<dim name="DATA_CONTABILE" value="20150131" />
+<dim name="COD_FONDO" value="3001" />
+<dim name="COD_SEZIONE" value="300101" />
+<dim name="COD_COMPARTO" value="30010102" />
+<dim name="MISURA" value="11720" />
+</obs>
+</cube>
+</dataSegment>
+</content>
+</message>

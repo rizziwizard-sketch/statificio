@@ -32,7 +32,7 @@ const fondo = {
   nota: "Dati sintetici di esempio generati da scripts/genera-dati.mjs: nessun riferimento a fondi reali.",
   ente_segnalante: "E99999",
   albo: ALBO,
-  cod_fondo: ALBO,
+  cod_fondo: 2000 + ALBO, // regola di costruzione: tipologia (2 = negoziale) + progressivo; es. COVIP 3001 per un fondo aperto
   denominazione: "Fondo Pensione Negoziale Esempio",
   codice_fiscale: "97000000001",
   lei: "8156009999EXAMPLE001",
@@ -44,17 +44,17 @@ const fondo = {
   depositario: { denominazione: "Banca Depositaria Esempio S.p.A.", lei: "8156009999DEPOSIT001" },
   service_amministrativo: "Service Previdenza Esempio S.r.l.",
   bacino_potenziali: 85000,
-  sezioni: [{ cod: ALBO * 100 + 1, nome: "Sezione unica" }],
+  sezioni: [{ cod: (2000 + ALBO) * 100 + 1, nome: "Sezione unica" }],
   comparti: [
-    { id: "C1", cod: 9990101, nome: "Garantito", categoria: "Garantito", orizzonte: "Breve (fino a 5 anni)", quota0: 11.214, mu: 0.0022, sd: 0.004, liq: 0.035, garanzia: "Restituzione del capitale versato al verificarsi degli eventi previsti", rend_atteso: 1.6, var_rend: 2.1, prob_sotto: 18, duration: 2.8, max_az: 10, benchmark: [["ICE BofA 1-3 Year Euro Government Index", "G1D0", "MLG1D0", 90], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 10]], turnover: 0.42 },
-    { id: "C2", cod: 9990102, nome: "Bilanciato", categoria: "Bilanciato", orizzonte: "Medio (5-10 anni)", quota0: 19.537, mu: 0.0038, sd: 0.012, liq: 0.025, garanzia: null, rend_atteso: 3.4, var_rend: 7.5, prob_sotto: 9, duration: 6.1, max_az: 45, benchmark: [["ICE BofA Euro Government Index", "EG00", "MLEG00", 45], ["ICE BofA Euro Corporate Index", "ER00", "MLER00", 20], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 35]], turnover: 0.58 },
-    { id: "C3", cod: 9990103, nome: "Dinamico", categoria: "Azionario", orizzonte: "Lungo (oltre 10 anni)", quota0: 24.861, mu: 0.0055, sd: 0.021, liq: 0.02, garanzia: null, rend_atteso: 5.1, var_rend: 12.8, prob_sotto: 6, duration: 6.8, max_az: 80, benchmark: [["ICE BofA Euro Large Cap Index", "EMU0", "MLEMU0", 30], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 70]], turnover: 0.36 },
+    { id: "C1", cod: 29990101, nome: "Garantito", categoria: "Garantito", orizzonte: "Breve (fino a 5 anni)", quota0: 11.214, mu: 0.0022, sd: 0.004, liq: 0.035, garanzia: "Restituzione del capitale versato al verificarsi degli eventi previsti", rend_atteso: 1.6, var_rend: 2.1, prob_sotto: 18, duration: 2.8, max_az: 10, benchmark: [["ICE BofA 1-3 Year Euro Government Index", "G1D0", "MLG1D0", 90], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 10]], turnover: 0.42 },
+    { id: "C2", cod: 29990102, nome: "Bilanciato", categoria: "Bilanciato", orizzonte: "Medio (5-10 anni)", quota0: 19.537, mu: 0.0038, sd: 0.012, liq: 0.025, garanzia: null, rend_atteso: 3.4, var_rend: 7.5, prob_sotto: 9, duration: 6.1, max_az: 45, benchmark: [["ICE BofA Euro Government Index", "EG00", "MLEG00", 45], ["ICE BofA Euro Corporate Index", "ER00", "MLER00", 20], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 35]], turnover: 0.58 },
+    { id: "C3", cod: 29990103, nome: "Dinamico", categoria: "Azionario", orizzonte: "Lungo (oltre 10 anni)", quota0: 24.861, mu: 0.0055, sd: 0.021, liq: 0.02, garanzia: null, rend_atteso: 5.1, var_rend: 12.8, prob_sotto: 6, duration: 6.8, max_az: 80, benchmark: [["ICE BofA Euro Large Cap Index", "EMU0", "MLEMU0", 30], ["MSCI World Index (net, EUR)", "MSDEWIN", "MSWRLD$", 70]], turnover: 0.36 },
   ],
   mandati: [
-    { cod: 99901001, comparto: "C1", gestore: "Gestore Assicurativo Alfa S.p.A.", lei: "8156009999GESTALFA01", tipo: "Obbligazionario con garanzia", stile: "Attivo", quota: 1, comm_gest: 0.18, comm_inc: 0, inizio: "2023-07-01", fine: "2028-06-30", garanzia: true },
-    { cod: 99901002, comparto: "C2", gestore: "Beta Asset Management SGR S.p.A.", lei: "8156009999GESTBETA01", tipo: "Obbligazionario", stile: "Attivo", quota: 0.6, comm_gest: 0.08, comm_inc: 0, inizio: "2024-01-01", fine: "2028-12-31", garanzia: false },
-    { cod: 99901003, comparto: "C2", gestore: "Gamma Investimenti SGR S.p.A.", lei: "8156009999GESTGAMM01", tipo: "Azionario globale", stile: "Attivo", quota: 0.4, comm_gest: 0.12, comm_inc: 10, inizio: "2024-01-01", fine: "2028-12-31", garanzia: false },
-    { cod: 99901004, comparto: "C3", gestore: "Delta Global Investors S.A.", lei: "8156009999GESTDELT01", tipo: "Bilanciato azionario", stile: "Passivo", quota: 1, comm_gest: 0.06, comm_inc: 0, inizio: "2022-04-01", fine: "2027-03-31", garanzia: false },
+    { cod: 2999010101, comparto: "C1", gestore: "Gestore Assicurativo Alfa S.p.A.", lei: "8156009999GESTALFA01", tipo: "Obbligazionario con garanzia", stile: "Attivo", quota: 1, comm_gest: 0.18, comm_inc: 0, inizio: "2023-07-01", fine: "2028-06-30", garanzia: true },
+    { cod: 2999010201, comparto: "C2", gestore: "Beta Asset Management SGR S.p.A.", lei: "8156009999GESTBETA01", tipo: "Obbligazionario", stile: "Attivo", quota: 0.6, comm_gest: 0.08, comm_inc: 0, inizio: "2024-01-01", fine: "2028-12-31", garanzia: false },
+    { cod: 2999010202, comparto: "C2", gestore: "Gamma Investimenti SGR S.p.A.", lei: "8156009999GESTGAMM01", tipo: "Azionario globale", stile: "Attivo", quota: 0.4, comm_gest: 0.12, comm_inc: 10, inizio: "2024-01-01", fine: "2028-12-31", garanzia: false },
+    { cod: 2999010301, comparto: "C3", gestore: "Delta Global Investors S.A.", lei: "8156009999GESTDELT01", tipo: "Bilanciato azionario", stile: "Passivo", quota: 1, comm_gest: 0.06, comm_inc: 0, inizio: "2022-04-01", fine: "2027-03-31", garanzia: false },
   ],
   spese: { adesione: 10.33, adesione_az: 5.16, annua_fissa: 22, perc_patrimonio: 0, anticipazione: 15, trasferimento: 15, riscatto: 15, switch: 0, rita: 20 },
   prestazioni_accessorie: { presenti: false, nota: "Il fondo non prevede prestazioni assicurative accessorie" },
@@ -223,7 +223,7 @@ function nuovoTitolo(tipo, mandato) {
   if (t.oicr) t.oicr.look.capitale = r2(1 - t.oicr.look.debito - 0.02);
   titoli.push(t); return t;
 }
-const MIX = { 99901001: { GOV: [16, 0.78], CORP: [8, 0.12], EQ: [10, 0.1] }, 99901002: { GOV: [22, 0.62], CORP: [20, 0.38] }, 99901003: { EQ: [40, 0.9], OICR: [3, 0.1] }, 99901004: { GOV: [10, 0.22], CORP: [6, 0.08], EQ: [36, 0.55], OICR: [4, 0.15] } };
+const MIX = { 2999010101: { GOV: [16, 0.78], CORP: [8, 0.12], EQ: [10, 0.1] }, 2999010201: { GOV: [22, 0.62], CORP: [20, 0.38] }, 2999010202: { EQ: [40, 0.9], OICR: [3, 0.1] }, 2999010301: { GOV: [10, 0.22], CORP: [6, 0.08], EQ: [36, 0.55], OICR: [4, 0.15] } };
 const portaf = {}; // mandato -> [{t, w}]
 for (const md of fondo.mandati) {
   portaf[md.cod] = [];
@@ -243,7 +243,7 @@ const posizioni = []; // {data, mandato, comparto, cod, quantita, prezzo, contro
 const derivati = [];
 const posDerivati = [];
 const ANOMALIE = [
-  { tipo: "prezzo_depositario", data: "2026-09-30", mandato: 99901004, delta: 12345.67, descr: "Prezzo non aggiornato su un titolo del mandato Delta: le consistenze del depositario non quadrano con la contabilità del comparto Dinamico" },
+  { tipo: "prezzo_depositario", data: "2026-09-30", mandato: 2999010301, delta: 12345.67, descr: "Prezzo non aggiornato su un titolo del mandato Delta: le consistenze del depositario non quadrano con la contabilità del comparto Dinamico" },
   { tipo: "reclamo_senza_area", data: "2026-06-30", descr: "Un reclamo del secondo trimestre 2026 è stato registrato senza area di attività" },
 ];
 const qtyPrev = {};
@@ -287,16 +287,16 @@ for (const q of TRIM) {
     };
   }
   // derivati: copertura valutaria USD su mandati azionari e future su Bund nel bilanciato
-  for (const md of [99901003, 99901004]) {
+  for (const md of [2999010202, 2999010301]) {
     const espUsd = posizioni.filter((p) => p.data === q && p.mandato === md && titoli.find((t) => t.cod === p.cod).valuta === "USD").reduce((s, p) => s + p.controvalore, 0);
     let d = derivati.find((x) => x.mandato === md && x.tipo === "FX");
     if (!d) { d = { cod: "DZ" + md.toString().slice(-3) + "FWDUSD01", tipo: "FX", descrizione: "Forward EUR/USD (copertura)", finalita: 1, controparte: "Banca Controparte Esempio", cat_cparte: 1, valuta: "USD", mandato: md }; derivati.push(d); }
-    posDerivati.push({ data: q, cod: d.cod, mandato: md, comparto: md === 99901003 ? "C2" : "C3", nozionale: r2(-espUsd * 0.5), fair_value: r2(espUsd * 0.5 * 0.004 * gauss()), acquisti: 0, vendite: r2(espUsd * 0.5) });
+    posDerivati.push({ data: q, cod: d.cod, mandato: md, comparto: md === 2999010202 ? "C2" : "C3", nozionale: r2(-espUsd * 0.5), fair_value: r2(espUsd * 0.5 * 0.004 * gauss()), acquisti: 0, vendite: r2(espUsd * 0.5) });
   }
   let fb = derivati.find((x) => x.tipo === "FUT");
-  if (!fb) { fb = { cod: "DZ002FUTBUND01", tipo: "FUT", descrizione: "Future Euro-Bund", finalita: 1, controparte: "Eurex (controparte centrale)", cat_cparte: 2, valuta: "EUR", mandato: 99901002 }; derivati.push(fb); }
+  if (!fb) { fb = { cod: "DZ002FUTBUND01", tipo: "FUT", descrizione: "Future Euro-Bund", finalita: 1, controparte: "Eurex (controparte centrale)", cat_cparte: 2, valuta: "EUR", mandato: 2999010201 }; derivati.push(fb); }
   const nz = r2(contab.trimestri[q].C2.titoli * 0.6 * (0.03 + 0.02 * rnd()));
-  posDerivati.push({ data: q, cod: fb.cod, mandato: 99901002, comparto: "C2", nozionale: nz, fair_value: r2(nz * 0.003 * gauss()), margini: r2(nz * 0.02), acquisti: nz, vendite: 0 });
+  posDerivati.push({ data: q, cod: fb.cod, mandato: 2999010201, comparto: "C2", nozionale: nz, fair_value: r2(nz * 0.003 * gauss()), margini: r2(nz * 0.02), acquisti: nz, vendite: 0 });
 }
 // anomalia 1: prezzo non aggiornato su un titolo del depositario
 {

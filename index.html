@@ -206,9 +206,19 @@
       <div class="card">
         <div class="card-head"><h2>File XML</h2><div class="actions-row"><button class="btn small" id="stZip">Scarica ZIP dell'anno</button></div></div>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>File</th><th>Rilevazione</th><th>Data contabile</th><th>Tipo</th><th class="r">Cubi</th><th class="r">Osservazioni</th><th class="r">Dimensione</th><th>Prodotto</th><th>Coerenza</th><th></th></tr></thead>
+          <thead><tr><th>File</th><th>Rilevazione</th><th>Data contabile</th><th>Tipo</th><th class="r">Cubi</th><th class="r">Osservazioni</th><th class="r">Dimensione</th><th>Prodotto</th><th>XSD</th><th>Coerenza</th><th></th></tr></thead>
           <tbody id="stRows"></tbody>
         </table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Schemi di validazione COVIP</h2><div class="actions-row"><button class="btn small" data-schema="message.xsd">message.xsd</button><button class="btn small" data-schema="cube.xsd">cube.xsd</button><button class="btn small" data-schema="esempio13.xml">esempio13.xml</button></div></div>
+        <p class="muted" style="margin:0">Ogni file prodotto viene validato con <code>message.xsd</code> e <code>cube.xsd</code> (struttura, ordine degli elementi, tipi ed enumerazioni) e con i controlli di coerenza INFOSTAT: id del cubo uguale a survey_VOCESOTVOCE, ENTE_SEGN uguale al partner, DATA_CONTABILE uguale a initialDate, MISURA intera e diversa da zero, nomi delle variabili senza spazi. Puoi validare anche un file XML prodotto altrove.</p>
+        <div class="drop" id="xvDrop" tabindex="0" role="button" aria-label="Scegli un file XML da validare">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 14 2 2 4-4"/></svg>
+          <b>Trascina qui un file XML o fai clic per sceglierlo</b><span class="muted">Il file viene letto nel browser e non viene salvato</span>
+          <input type="file" id="xvFile" accept=".xml,text/xml,application/xml" hidden>
+        </div>
+        <div id="xvOut"></div>
       </div>
     </section>
   </main>

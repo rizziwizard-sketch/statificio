@@ -14,7 +14,7 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1
 const nowIso = () => { const d = new Date(); return `${localDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 const fmtDate = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "—");
 const fmtDateTime = (iso) => (iso ? fmtDate(iso) + " " + String(iso).slice(11, 16) : "—");
-const fmtNum = (v, dec = 0) => Number(v).toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const fmtNum = (v, dec = 0) => Number(v).toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: "always" });
 const fmtEur = (v) => fmtNum(v, 2) + " €";
 const fmtSize = (b) => (!b ? "—" : b > 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
 const fmtDur = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
@@ -36,7 +36,7 @@ const S = {
   D: null, M: null, sizes: {}, anno: 2026, ruolo: "operatore",
   stati: new Map(), elab: [], xml: [], eventi: [], rett: {},
   db: null, assets: null, downloads: null, persist: false,
-  detail: null, detailPage: {}, running: false,
+  detail: null, detailPage: {}, running: false, vista: "schede",
 };
 
 // ------------------------------------------------------------------ util UI
@@ -462,8 +462,11 @@ function renderDettaglio() {
       ${st === "da" ? '<div class="banner info">La tavola non è ancora stata elaborata: i dati qui sotto sono un\'anteprima calcolata dai file del fondo.</div>' : ""}
       <div class="actions-row">${A.join("")}</div>
     </div>
-    <div class="split">
-      <div style="display:grid;gap:22px;min-width:0" id="dtDati"></div>
+    <div class="split ${S.vista === "schema" ? "wide" : ""}" id="dtSplit">
+      <div style="display:grid;gap:22px;min-width:0;align-content:start">
+        <div class="actions-row"><span class="lab muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Consultazione</span>
+          <div class="seg" id="vistaSeg"><button data-v="schede" aria-pressed="${S.vista !== "schema"}">Schede</button><button data-v="schema" aria-pressed="${S.vista === "schema"}">Schema del manuale</button></div></div>
+        <div style="display:grid;gap:22px;min-width:0" id="dtDati"></div></div>
       <div style="display:grid;gap:22px">
         <div class="card"><div class="card-head"><h2>Controlli</h2>${pillEsito(r.esito)}</div>
           <div>${r.controlli.map((c, k) => `<div class="chk ${c.livello}"><span class="ic">${c.livello === "ok" ? "✓" : c.livello === "avviso" ? "!" : "×"}</span><span>${esc(c.testo)}</span><span>${c.fix ? `<button class="btn small" data-fix="${k}" ${S.ruolo === "operatore" && st !== "validata" ? "" : "disabled"} title="${S.ruolo === "operatore" ? "" : "Richiede il ruolo Operatore"}">Rettifica</button>` : ""}</span></div>`).join("")}</div>
@@ -484,7 +487,8 @@ function renderDettaglio() {
   on("acVal", () => transizione(tav, data, "validata", "Validazione autorizzata", { titolo: "Autorizza la validazione", testo: "Dopo la validazione la tavola entra nel file XML della rilevazione.", etichetta: "Nota (facoltativa)", conferma: "Autorizza" }));
   on("acRev", () => transizione(tav, data, "elaborata", "Validazione revocata", { titolo: "Revoca la validazione", etichetta: "Motivo", obbligatoria: true, conferma: "Revoca" }));
   on("acCsv", () => saveFile(`${r.survey}_Tav_${t.codice}_${data.replace(/-/g, "")}.csv`, new Blob(["﻿" + csvTavola(r)], { type: "text/csv" })));
-  renderDatiTavola(r);
+  $$("#vistaSeg button", box).forEach((b) => b.addEventListener("click", () => { S.vista = b.dataset.v; try { localStorage.setItem("statificio.vista", S.vista); } catch {} $$("#vistaSeg button", box).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); S.detailPage = {}; $("#dtSplit").classList.toggle("wide", S.vista === "schema"); renderDatiTavola(r, t); }));
+  renderDatiTavola(r, t);
 }
 function csvTavola(r) {
   const rows = [];
@@ -494,8 +498,9 @@ function csvTavola(r) {
   }
   return toCsv(rows);
 }
-function renderDatiTavola(r) {
+function renderDatiTavola(r, t) {
   const el = $("#dtDati");
+  if (S.vista === "schema") { renderSchema(r, t); return; }
   if (!r.cubi.length) { el.innerHTML = `<div class="card"><h2>Dati</h2><div class="empty" style="height:auto;padding:30px"><div>Nessun dato da segnalare per questo periodo.</div></div></div>`; return; }
   const DL = StatMotore.DIMLAB;
   el.innerHTML = r.cubi.map((c, ci) => {
@@ -514,6 +519,54 @@ function renderDatiTavola(r) {
       <div class="pager" data-pager="${ci}"></div></div>`;
   }).join("");
   r.cubi.forEach((c, ci) => { if (c.righe) drawRighe(c, ci); });
+  $$("[data-q]", el).forEach((inp) => inp.addEventListener("input", () => { S.detailPage[inp.dataset.q] = { p: 0, q: inp.value.trim().toLowerCase() }; drawRighe(r.cubi[+inp.dataset.q], +inp.dataset.q); }));
+}
+// Vista "schema del manuale": voci in righe, comparti o mandati in colonna, variabili di
+// classificazione come nel Manuale; righe disaggregate come tracciato con le variabili in colonna.
+const STRUTT = new Set(["COD_FONDO", "COD_SEZIONE", "COD_COMPARTO", "COD_MANDATO", "COD_CL_QUOTA"]);
+function varDesc(k) { const dm = StatMotore.DIMDOM[k]; return `${k}${dm && dm.startsWith("D0") ? ` (${dm})` : ""}`; }
+function renderSchema(r, t) {
+  const el = $("#dtDati"); const F = S.D.fondo; const DL = StatMotore.DIMLAB;
+  const head = `<div class="mn-title"><span>Tav. ${esc(t.codice)}</span><b>${esc(t.titolo.toUpperCase())}</b><span class="mn-sub">${esc(r.survey)} · ${esc(SURVEY[t.survey].nome)} · data contabile ${fmtDate(r.data)}</span></div>`;
+  if (!r.cubi.length) { el.innerHTML = `<div class="card manuale">${head}<p class="muted" style="margin:0">Nessun dato da segnalare per questo periodo.</p></div>`; return; }
+  if (r.cubi[0].obs) {
+    const blocchi = [
+      { k: "fondo", t: "Dati a livello di fondo", cols: [{ id: null, l: "Fondo" }], of: (o) => null, sel: (c) => !c.obs.some((o) => "COD_COMPARTO" in o.dims) },
+      { k: "comparto", t: "Dati a livello di comparto", cols: F.comparti.map((c) => ({ id: c.cod, l: `${c.nome}`, s: c.cod })), of: (o) => o.dims.COD_COMPARTO, sel: (c) => c.obs.some((o) => "COD_COMPARTO" in o.dims) && !c.obs.some((o) => "COD_MANDATO" in o.dims) },
+      { k: "mandato", t: "Dati a livello di mandato di gestione", cols: F.mandati.map((m) => ({ id: m.cod, l: m.gestore.replace(/ (S\.p\.A\.|SGR|S\.A\.).*$/, ""), s: m.cod })), of: (o) => o.dims.COD_MANDATO, sel: (c) => c.obs.some((o) => "COD_MANDATO" in o.dims) },
+    ];
+    let html = "";
+    for (const b of blocchi) {
+      const cubi = r.cubi.filter(b.sel); if (!cubi.length) continue;
+      const cols = b.cols.filter((c) => c.id === null || cubi.some((cu) => cu.obs.some((o) => b.of(o) === c.id)));
+      const tot = cols.length > 1;
+      let rows = "";
+      for (const c of cubi) {
+        const vars = [...new Set(c.obs.flatMap((o) => Object.keys(o.dims)).filter((k) => !STRUTT.has(k)))];
+        const add = c.unita !== "%" && !["C0000700", "C0012300"].includes(c.voce);
+        const cell = (obs) => { if (!obs.length) return ""; const v = obs.reduce((s, o) => s + o.v, 0); return fmtNum(v, c.dec); };
+        const val = (filt) => cols.map((col) => `<td class="r num">${cell(c.obs.filter((o) => (col.id === null || b.of(o) === col.id) && filt(o)))}</td>`).join("") + (tot ? `<td class="r num tot">${add ? cell(c.obs.filter(filt)) : ""}</td>` : "");
+        const sub = vars.length ? [...new Map(c.obs.map((o) => [JSON.stringify(vars.map((v) => o.dims[v])), o])).values()].sort((a, b) => vars.map((v) => String(a.dims[v]).padStart(6, "0")).join("|").localeCompare(vars.map((v) => String(b.dims[v]).padStart(6, "0")).join("|"))) : [];
+        rows += `<tr class="${sub.length ? "mn-voce" : ""}"><td class="mono">${esc(c.voce.slice(0, 6))}</td><td class="mono">${esc(c.voce.slice(6))}</td><td>${esc(c.desc)}<span class="mn-u">${esc(c.unita)}</span></td><td class="mn-var">${vars.map((v) => esc(varDesc(v))).join("<br>") || "—"}</td>${sub.length && add ? val(() => true) : sub.length ? cols.map(() => "<td></td>").join("") + (tot ? "<td></td>" : "") : val(() => true)}</tr>`;
+        for (const o of sub) {
+          const key = vars.map((v) => o.dims[v]);
+          rows += `<tr class="mn-sub"><td></td><td></td><td>${vars.map((v, i) => esc(S.M.decodifica(v, key[i]))).join(" · ")}</td><td></td>${val((x) => vars.every((v, i) => x.dims[v] === key[i]))}</tr>`;
+        }
+      }
+      html += `<div class="mn-block">${esc(b.t)}</div><div class="tbl-wrap mn-wrap"><table class="mn"><thead><tr><th>Voce</th><th>Sott.</th><th>Descrizione</th><th>Variabili di classificazione</th>${cols.map((c) => `<th class="r">${esc(c.l)}${c.s ? `<div class="mono mn-cod">${esc(c.s)}</div>` : ""}</th>`).join("")}${tot ? '<th class="r">Totale</th>' : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    el.innerHTML = `<div class="card manuale">${head}${html}<p class="muted" style="margin:0;font-size:12.5px">Importi in euro, numeri in unità, percentuali con due decimali. Le variabili strutturali (COD_FONDO ${F.cod_fondo}, COD_SEZIONE ${F.sezioni[0].cod}, COD_COMPARTO, COD_MANDATO) sono in colonna.</p></div>`;
+    return;
+  }
+  // disaggregate e strutturali: tracciato con le variabili in colonna
+  el.innerHTML = `<div class="card manuale">${head}${r.cubi.map((c, ci) => {
+    const cols = [...new Set(c.righe.slice(0, 50).flatMap((o) => Object.keys(o)))].filter((k) => !k.startsWith("_"));
+    return `<div class="mn-block">Riga ${esc(c.voce)} · ${esc(c.desc)} <span class="muted" style="font-weight:500">· ${fmtNum(c.righe.length)} righe</span></div>
+      ${c.righe.length > 25 ? `<input class="input" data-q="${ci}" placeholder="Cerca nelle righe…" style="max-width:260px">` : ""}
+      <div class="tbl-wrap mn-wrap" style="max-height:56vh"><table class="mn"><thead><tr>${cols.map((k) => `<th class="${StatMotore.NUMDEC[k] !== undefined ? "r" : ""}"><span class="mono">${esc(k)}</span><div class="mn-cod">${esc(DL[k] || "")}${StatMotore.DIMDOM[k] && StatMotore.DIMDOM[k].startsWith("D0") ? " · " + esc(StatMotore.DIMDOM[k]) : ""}</div></th>`).join("")}</tr></thead><tbody data-body="${ci}"></tbody></table></div>
+      <div class="pager" data-pager="${ci}"></div>`;
+  }).join("")}</div>`;
+  r.cubi.forEach((c, ci) => drawRighe(c, ci));
   $$("[data-q]", el).forEach((inp) => inp.addEventListener("input", () => { S.detailPage[inp.dataset.q] = { p: 0, q: inp.value.trim().toLowerCase() }; drawRighe(r.cubi[+inp.dataset.q], +inp.dataset.q); }));
 }
 function drawRighe(c, ci) {
@@ -618,7 +671,8 @@ async function generaXml(a, silenzioso = false) {
   const ris = a.tav.filter((t) => !bozza || statoDi(t.id, a.d)).map((t) => S.M.calcola(t.id, a.d));
   const out = StatXml.costruisci({ survey: a.code, ente: S.D.fondo.ente_segnalante, data: a.d, risultati: ris, numdec: NUMDEC });
   const nome = StatXml.nomeFile(S.D.fondo.ente_segnalante, a.code, a.d).replace(/\.xml$/, bozza ? "_BOZZA.xml" : ".xml");
-  const rec = { nome, survey: a.code, data: a.d, anno: +a.d.slice(0, 4), bozza, cubi: out.cubi, osservazioni: out.osservazioni, vuota: out.vuota, dimensione: new Blob([out.xml]).size, sha256: await sha256(out.xml), creato_il: nowIso(), ruolo: S.ruolo, tavole: ris.map((r) => ({ tav: r.tav, impronta: r.impronta })) };
+  const v = validaXml(out.xml, { survey: a.code, data: a.d });
+  const rec = { nome, survey: a.code, data: a.d, anno: +a.d.slice(0, 4), bozza, cubi: out.cubi, osservazioni: out.osservazioni, vuota: out.vuota, dimensione: new Blob([out.xml]).size, sha256: await sha256(out.xml), creato_il: nowIso(), ruolo: S.ruolo, tavole: ris.map((r) => ({ tav: r.tav, impronta: r.impronta })), validazione: { ok: v.ok, errori: v.errori.slice(0, 10), avvisi: v.avvisi.slice(0, 10), il: nowIso() } };
   try {
     if (S.db && S.assets) {
       const asset = await S.assets.upload(new Blob([out.xml], { type: "text/plain" }));
@@ -627,10 +681,14 @@ async function generaXml(a, silenzioso = false) {
     } else {
       rec.id = "mem-" + Date.now(); rec.locale = true; S.memXml.set(rec.id, out.xml); S.xml.unshift(rec);
     }
+    if (!v.ok) toast(`${nome}: validazione XSD non superata (${v.errori.length} errori)`, true);
     if (!silenzioso) { await logEvento(`File XML ${nome} prodotto (${fmtNum(out.osservazioni)} osservazioni${bozza ? ", bozza" : ""})`); toast(`${nome} salvato nello Storage`); }
   } catch (e) { toast("Produzione non riuscita: " + (e && e.code === "quota_exceeded" ? "spazio esaurito" : e.message || e), true); }
 }
 S.memXml = new Map();
+const parseXml = (t) => new DOMParser().parseFromString(t, "application/xml");
+const validaXml = (txt, atteso) => StatXml.valida(txt, parseXml, atteso);
+const pillXsd = (v) => (!v ? '<span class="muted">—</span>' : v.ok ? `<span class="pill on" title="${esc((v.avvisi || []).join(" · "))}">Conforme</span>` : `<span class="pill ko" title="${esc((v.errori || []).join(" · "))}">Non conforme</span>`);
 
 // ------------------------------------------------------------------ STORAGE
 async function testoXml(x) {
@@ -651,9 +709,9 @@ function renderStorage() {
     <div class="tile"><span class="lab">File ${S.anno}</span><span class="big num">${lst.length}</span><span class="sub">${lst.filter((x) => !x.bozza).length} definitivi di prova · ${lst.filter((x) => x.bozza).length} bozze</span></div>
     <div class="tile"><span class="lab">Osservazioni</span><span class="big num">${fmtNum(lst.reduce((t, x) => t + x.osservazioni, 0))}</span><span class="sub">in ${fmtNum(lst.reduce((t, x) => t + x.cubi, 0))} cubi</span></div>
     <div class="tile"><span class="lab">Spazio occupato</span><span class="big num">${fmtSize(tot)}</span><span class="sub">${S.persist ? "nell'archivio dell'app" : "solo in questa sessione"}</span></div>`;
-  $("#stRows").innerHTML = lst.length ? lst.map((x) => `<tr><td class="mono"><b>${esc(x.nome)}</b></td><td><span class="sv-tag">${esc(x.survey)}</span></td><td>${fmtDate(x.data)}</td><td>${x.vuota ? "Segnalazione vuota" : "Sostitutiva"}</td><td class="r num">${fmtNum(x.cubi)}</td><td class="r num">${fmtNum(x.osservazioni)}</td><td class="r num">${fmtSize(x.dimensione)}</td><td style="font-size:12.5px">${fmtDateTime(x.creato_il)}<div class="muted">${esc(RUOLI[x.ruolo] || "")}</div></td><td>${coerenza(x)}</td>
+  $("#stRows").innerHTML = lst.length ? lst.map((x) => `<tr><td class="mono"><b>${esc(x.nome)}</b></td><td><span class="sv-tag">${esc(x.survey)}</span></td><td>${fmtDate(x.data)}</td><td>${x.vuota ? "Segnalazione vuota" : "Sostitutiva"}</td><td class="r num">${fmtNum(x.cubi)}</td><td class="r num">${fmtNum(x.osservazioni)}</td><td class="r num">${fmtSize(x.dimensione)}</td><td style="font-size:12.5px">${fmtDateTime(x.creato_il)}<div class="muted">${esc(RUOLI[x.ruolo] || "")}</div></td><td>${pillXsd(x.validazione)}</td><td>${coerenza(x)}</td>
     <td class="actions"><button class="btn small" data-view="${esc(x.id)}">Apri</button><button class="btn small" data-dl="${esc(x.id)}">Scarica</button>${S.assets || x.locale ? `<button class="btn small" data-del="${esc(x.id)}" title="Elimina">×</button>` : ""}</td></tr>`).join("")
-    : `<tr><td colspan="10" class="muted">Nessun file XML per il ${S.anno}: producili dalla sezione Produzione XML.</td></tr>`;
+    : `<tr><td colspan="11" class="muted">Nessun file XML per il ${S.anno}: producili dalla sezione Produzione XML.</td></tr>`;
   const byId = (id) => S.xml.find((x) => x.id === id);
   $$("#stRows [data-view]").forEach((b) => b.addEventListener("click", () => vediXml(byId(b.dataset.view))));
   $$("#stRows [data-dl]").forEach((b) => b.addEventListener("click", async () => { const x = byId(b.dataset.dl); try { saveFile(x.nome, new Blob([await testoXml(x)], { type: "application/xml" })); } catch (e) { toast(e.message, true); } }));
@@ -669,6 +727,7 @@ async function vediXml(x) {
     const lines = txt.split("\n");
     $("#modalBox").innerHTML = `<div class="box-head"><div><div class="eyebrow">${esc(x.survey)} · ${fmtDate(x.data)} · ${x.bozza ? "bozza" : "definitivo di prova"}</div><h2 class="mono">${esc(x.nome)}</h2>
       <p class="muted" style="margin:6px 0 0">${fmtNum(x.cubi)} cubi · ${fmtNum(x.osservazioni)} osservazioni · ${fmtSize(x.dimensione)} · SHA-256 <span class="mono">${esc((x.sha256 || "").slice(0, 16))}…</span>${lines.length > 400 ? ` · prime 400 righe di ${fmtNum(lines.length)}` : ""}</p></div><button class="btn small" data-close>Chiudi</button></div>
+      ${(() => { const v = validaXml(txt, { survey: x.survey, data: x.data }); return v.ok ? `<div class="banner ok">Validazione con message.xsd e cube.xsd superata: ${fmtNum(v.cubi)} cubi, ${fmtNum(v.osservazioni)} osservazioni, intestazione e chiavi coerenti${v.avvisi.length ? ` · ${v.avvisi.length} avvisi` : ""}.</div>` : `<div class="banner err"><b>Validazione non superata.</b> ${v.errori.slice(0, 6).map(esc).join(" · ")}</div>`; })()}
       <div class="imp"><span class="muted" style="font-size:12.5px;margin-right:4px">Impronte delle tavole:</span>${(x.tavole || []).map((t) => `<span class="tag">${esc(CATALOGO.find((c) => c.id === t.tav)?.codice || t.tav)} · ${esc(t.impronta)}</span>`).join("")}</div>
       <pre class="xml">${evidenzia(lines.slice(0, 400).join("\n"))}</pre>
       <div class="actions-row" style="justify-content:flex-end"><button class="btn" id="mCopy">Copia</button><button class="btn brand" id="mDl">Scarica</button></div>`;
@@ -704,6 +763,25 @@ $("#stZip").addEventListener("click", async () => {
   } catch (e) { toast("Archivio non riuscito: " + (e.message || e), true); }
   finally { btn.disabled = false; btn.textContent = "Scarica ZIP dell'anno"; }
 });
+
+// schemi e validazione di un file esterno
+$$("[data-schema]").forEach((b) => b.addEventListener("click", async () => { try { const r = await fetch("schemi/" + b.dataset.schema); if (!r.ok) throw new Error("file non disponibile"); saveFile(b.dataset.schema, new Blob([await r.text()], { type: "application/xml" })); } catch (e) { toast(e.message, true); } }));
+async function validaEsterno(file) {
+  if (!file) return;
+  if (file.size > 60 * 1048576) { toast("File troppo grande (massimo 60 MB)", true); return; }
+  $("#xvOut").innerHTML = '<div class="loading"><span class="spinner dark"></span> Validazione…</div>';
+  await tick();
+  const v = validaXml(await file.text(), {});
+  $("#xvOut").innerHTML = `<div class="banner ${v.ok ? "ok" : "err"}"><b>${esc(file.name)}</b> · ${v.ok ? "conforme a message.xsd e cube.xsd" : "non conforme"} · survey ${esc(v.survey || "—")} · data ${esc(v.data || "—")} · ${fmtNum(v.cubi)} cubi, ${fmtNum(v.osservazioni)} osservazioni</div>
+    ${v.errori.length ? `<div class="tbl-wrap"><table><thead><tr><th>Errori${v.errori.length >= 50 ? " (primi 50)" : ""}</th></tr></thead><tbody>${v.errori.map((e) => `<tr><td>${esc(e)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${v.avvisi.length ? `<div class="tbl-wrap"><table><thead><tr><th>Avvisi</th></tr></thead><tbody>${v.avvisi.map((e) => `<tr><td>${esc(e)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+}
+$("#xvDrop").addEventListener("click", () => $("#xvFile").click());
+$("#xvDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#xvFile").click(); } });
+$("#xvFile").addEventListener("change", () => { validaEsterno($("#xvFile").files[0]); $("#xvFile").value = ""; });
+$("#xvDrop").addEventListener("dragover", (e) => { e.preventDefault(); $("#xvDrop").classList.add("over"); });
+$("#xvDrop").addEventListener("dragleave", () => $("#xvDrop").classList.remove("over"));
+$("#xvDrop").addEventListener("drop", (e) => { e.preventDefault(); $("#xvDrop").classList.remove("over"); validaEsterno(e.dataTransfer.files[0]); });
 
 // ------------------------------------------------------------------ contatori
 function renderCounts() {
@@ -754,6 +832,7 @@ async function caricaDati() {
 async function boot() {
   try { const a = +localStorage.getItem("statificio.anno"); if (ANNI.includes(a)) S.anno = a; } catch {}
   try { const r = localStorage.getItem("statificio.ruolo"); if (RUOLI[r]) S.ruolo = r; } catch {}
+  try { if (localStorage.getItem("statificio.vista") === "schema") S.vista = "schema"; } catch {}
   renderAnni(); renderRuolo();
   let tab = "control";
   try { tab = localStorage.getItem("statificio.tab") || tab; } catch {}

@@ -167,7 +167,10 @@ function creaMotore(D, opts = {}) {
     };
   }
   const FONDO = { COD_FONDO: F.cod_fondo };
-  const CMP = (id) => ({ COD_COMPARTO: COMP[id].cod });
+  const SEZ = { ...FONDO, COD_SEZIONE: F.sezioni[0].cod };
+  // come nell'esempio COVIP: le osservazioni di comparto riportano anche fondo e sezione
+  const CMP = (id) => ({ ...SEZ, COD_COMPARTO: COMP[id].cod });
+  const MND = (cod) => ({ ...CMP((F.mandati.find((m) => m.cod === +cod) || {}).comparto), COD_MANDATO: +cod });
 
   // reclami con eventuale rettifica
   const reclami = () => D.reclami.map((r) => (r.area == null && rett()["reclamo:" + r.id + ":area"] ? { ...r, area: 11, rettificato: true } : r));
@@ -183,7 +186,10 @@ function creaMotore(D, opts = {}) {
   const CALC = {
     "I.1"(d) {
       const A = Agg(); const s = SERIE.get(d);
-      for (const x of D.iscritti) if (attivo(x, d)) A.add("C0000100", "Iscritti a fine periodo", 0, "n.", { ...FONDO, COND_PROF: x.cond, TIPO_ADE: x.tipo_ade }, 1);
+      for (const x of D.iscritti) if (attivo(x, d)) {
+        A.add("C0000102", "Iscritti a fine periodo per condizione professionale", 0, "n.", { ...FONDO, COND_PROF: x.cond }, 1);
+        A.add("C0000104", "Iscritti a fine periodo per tipologia di adesione", 0, "n.", { ...FONDO, TIPO_ADE: x.tipo_ade }, 1);
+      }
       for (const c of F.comparti) {
         const v = s.comparti[c.id];
         A.add("C0000300", "Contributi del periodo", 2, "€", CMP(c.id), v.contributi);
@@ -196,12 +202,13 @@ function creaMotore(D, opts = {}) {
       const A = Agg(); const a = inizioPeriodo("T", d); const y = d.slice(0, 4);
       for (const x of D.iscritti) {
         if (attivo(x, d)) {
-          A.add("C0002100", "Iscritti a fine periodo", 0, "n.", { ...FONDO, COND_PROF: x.cond, TIPO_ADE: x.tipo_ade }, 1);
-          A.add("C0004100", "Iscritti a fine periodo per sezione", 0, "n.", { COD_SEZIONE: F.sezioni[0].cod }, 1);
+          A.add("C0002102", "Iscritti a fine periodo per condizione professionale", 0, "n.", { ...FONDO, COND_PROF: x.cond }, 1);
+          A.add("C0002104", "Iscritti a fine periodo per tipologia di adesione", 0, "n.", { ...FONDO, TIPO_ADE: x.tipo_ade }, 1);
+          A.add("C0004100", "Iscritti a fine periodo per sezione", 0, "n.", SEZ, 1);
           A.add("C0005900", "Iscritti a fine periodo per comparto", 0, "n.", CMP(comparto(x, d)), 1);
           if (!(x.anni[y] && x.anni[y].versante)) A.add("C0019600", "Iscritti non versanti", 0, "n.", { ...FONDO, COND_PROF: x.cond }, 1);
         }
-        if (inP(x.adesione, a, d)) A.add("C0002300", "Nuovi iscritti nel periodo", 0, "n.", { ...FONDO, COND_PROF: x.cond, TIPO_ADE: x.tipo_ade }, 1);
+        if (inP(x.adesione, a, d)) { A.add("C0002302", "Nuovi iscritti per condizione professionale", 0, "n.", { ...FONDO, COND_PROF: x.cond }, 1); A.add("C0002304", "Nuovi iscritti per tipologia di adesione", 0, "n.", { ...FONDO, TIPO_ADE: x.tipo_ade }, 1); }
         for (const e of x.eventi) if (inP(e.data, a, d)) {
           if (e.tipo === "trasf_in") { A.add("C0002500", "Trasferimenti in entrata: numero", 0, "n.", { ...FONDO, TIPO_FONDO: e.da }, 1); A.add("C0006500", "Trasferimenti in entrata: ammontare", 2, "€", CMP(comparto(x, e.data)), e.importo); }
           if (e.tipo === "anticipazione") { A.add("C0003100", "Anticipazioni: numero", 0, "n.", { ...FONDO, CAUSALE_ANT: e.causale }, 1); A.add("C0007100", "Anticipazioni: ammontare", 2, "€", CMP(e.comparto), e.importo); }
@@ -251,10 +258,10 @@ function creaMotore(D, opts = {}) {
         A.add("C0012300", "Valore unitario della quota", 3, "€", CMP(c.id), q1);
         for (const m of F.mandati.filter((x) => x.comparto === c.id)) {
           const ris = patr * (1 - c.liq) * m.quota;
-          A.add("C0012700", "Provvigioni di gestione del mandato", 2, "€", { COD_MANDATO: m.cod }, -(ris * m.comm_gest / 100 / 4));
-          A.add("C0014700", "Rendimento del benchmark del mandato (%)", 2, "%", { COD_MANDATO: m.cod }, rp + 0.25 + (m.cod % 5) * 0.04);
-          A.add("C0015300", "Risorse nette in gestione", 2, "€", { COD_MANDATO: m.cod }, ris);
-          A.add("C0015500", "Performance del mandato (%)", 2, "%", { COD_MANDATO: m.cod }, rp + 0.3 + (m.cod % 3) * 0.05);
+          A.add("C0012700", "Provvigioni di gestione del mandato", 2, "€", MND(m.cod), -(ris * m.comm_gest / 100 / 4));
+          A.add("C0014700", "Rendimento del benchmark del mandato (%)", 2, "%", MND(m.cod), rp + 0.25 + (m.cod % 5) * 0.04);
+          A.add("C0015300", "Risorse nette in gestione", 2, "€", MND(m.cod), ris);
+          A.add("C0015500", "Performance del mandato (%)", 2, "%", MND(m.cod), rp + 0.3 + (m.cod % 3) * 0.05);
         }
       }
       return A.out();
@@ -263,12 +270,12 @@ function creaMotore(D, opts = {}) {
       const A = Agg(); const pos = posizioni(d);
       for (const p of pos) {
         const t = TIT.get(p.cod);
-        if (t.valuta !== "EUR") { A.add("C0016100", "Esposizione in valuta (lorda)", 2, "€", { ...CMP(p.comparto), VALUTA: t.valuta }, p.controvalore); A.add("C0016900", "Esposizione in valuta del mandato", 2, "€", { COD_MANDATO: p.mandato, VALUTA: t.valuta }, p.controvalore); }
+        if (t.valuta !== "EUR") { A.add("C0016100", "Esposizione in valuta (lorda)", 2, "€", { ...CMP(p.comparto), VALUTA: t.valuta }, p.controvalore); A.add("C0016900", "Esposizione in valuta del mandato", 2, "€", { ...MND(p.mandato), VALUTA: t.valuta }, p.controvalore); }
       }
       for (const x of D.portafoglio.posizioni_derivati.filter((q) => q.data === d)) {
         const dv = DER.get(x.cod);
-        if (dv.tipo === "FX") { A.add("C0016100", "Esposizione in valuta (lorda)", 2, "€", { ...CMP(x.comparto), VALUTA: dv.valuta }, x.nozionale); A.add("C0016900", "Esposizione in valuta del mandato", 2, "€", { COD_MANDATO: x.mandato, VALUTA: dv.valuta }, x.nozionale); }
-        if (dv.tipo === "FUT") { A.add("C0016300", "Esposizione in titoli di debito tramite derivati", 2, "€", CMP(x.comparto), x.nozionale); A.add("C0017100", "Esposizione in titoli di debito tramite derivati (mandato)", 2, "€", { COD_MANDATO: x.mandato }, x.nozionale); A.add("C0016700", "Attività a fronte di contratti derivati", 2, "€", CMP(x.comparto), x.margini || 0); }
+        if (dv.tipo === "FX") { A.add("C0016100", "Esposizione in valuta (lorda)", 2, "€", { ...CMP(x.comparto), VALUTA: dv.valuta }, x.nozionale); A.add("C0016900", "Esposizione in valuta del mandato", 2, "€", { ...MND(x.mandato), VALUTA: dv.valuta }, x.nozionale); }
+        if (dv.tipo === "FUT") { A.add("C0016300", "Esposizione in titoli di debito tramite derivati", 2, "€", CMP(x.comparto), x.nozionale); A.add("C0017100", "Esposizione in titoli di debito tramite derivati (mandato)", 2, "€", MND(x.mandato), x.nozionale); A.add("C0016700", "Attività a fronte di contratti derivati", 2, "€", CMP(x.comparto), x.margini || 0); }
       }
       return A.out();
     },
@@ -280,8 +287,8 @@ function creaMotore(D, opts = {}) {
         A.add("C0017900", "Titoli di capitale sottostanti gli OICR", 2, "€", CMP(p.comparto), p.controvalore * t.oicr.look.capitale);
         A.add("C0027100", "Depositi sottostanti gli OICR", 2, "€", CMP(p.comparto), p.controvalore * 0.02);
         if (t.valuta !== "EUR") A.add("C0018100", "Valuta sottostante gli OICR", 2, "€", { ...CMP(p.comparto), VALUTA: t.valuta }, p.controvalore);
-        A.add("C0018300", "Titoli di debito sottostanti gli OICR (mandato)", 2, "€", { COD_MANDATO: p.mandato }, p.controvalore * t.oicr.look.debito);
-        A.add("C0018500", "Titoli di capitale sottostanti gli OICR (mandato)", 2, "€", { COD_MANDATO: p.mandato }, p.controvalore * t.oicr.look.capitale);
+        A.add("C0018300", "Titoli di debito sottostanti gli OICR (mandato)", 2, "€", MND(p.mandato), p.controvalore * t.oicr.look.debito);
+        A.add("C0018500", "Titoli di capitale sottostanti gli OICR (mandato)", 2, "€", MND(p.mandato), p.controvalore * t.oicr.look.capitale);
       }
       return A.out();
     },
@@ -351,7 +358,7 @@ function creaMotore(D, opts = {}) {
     "I.16"(d) {
       const acq = [], ven = [], cons = [];
       for (const p of posizioni(d)) {
-        const base = { COD_COMPARTO: COMP[p.comparto].cod, COD_MANDATO: p.mandato, COD_TITOLO: p.cod };
+        const base = { ...MND(p.mandato), COD_TITOLO: p.cod };
         if (p.acq_q > 0) acq.push({ ...base, QUANTITA: p.acq_q, CONTROVALORE: p.acq });
         if (p.vend_q > 0) ven.push({ ...base, QUANTITA: p.vend_q, CONTROVALORE: p.vend });
         cons.push({ ...base, QUANTITA: p.quantita, CONTROVALORE: p.controvalore, _prezzo: p.prezzo, _rett: p.rettificato });
@@ -366,7 +373,7 @@ function creaMotore(D, opts = {}) {
     "I.18"(d) {
       const acq = [], ven = [], pos = [];
       for (const x of D.portafoglio.posizioni_derivati.filter((q) => q.data === d)) {
-        const base = { COD_COMPARTO: COMP[x.comparto].cod, COD_MANDATO: x.mandato, COD_DERIVATO: x.cod };
+        const base = { ...MND(x.mandato), COD_DERIVATO: x.cod };
         if (x.acquisti) acq.push({ ...base, NOZIONALE: x.acquisti });
         if (x.vendite) ven.push({ ...base, NOZIONALE: x.vendite });
         pos.push({ ...base, NOZIONALE: x.nozionale, FAIR_VALUE: x.fair_value });
@@ -378,8 +385,8 @@ function creaMotore(D, opts = {}) {
       const y = d.slice(0, 4); const ana = [], sit = [];
       for (const x of D.iscritti) {
         if (x.adesione > d || (x.uscita && x.uscita.data < `${y}-01-01`)) continue;
-        ana.push({ COD_ISCRITTO: x.id, SESSO: x.sesso, ANNO_NASCITA: x.nascita, PROV_RES: x.prov, COND_PROF: x.cond });
-        sit.push({ COD_ISCRITTO: x.id, STATO: x.uscita && x.uscita.data <= d ? 3 : x.anni[y] && x.anni[y].versante ? 1 : 2 });
+        ana.push({ ...FONDO, COD_ISCRITTO: x.id, SESSO: x.sesso, ANNO_NASCITA: x.nascita, PROV_RES: x.prov, COND_PROF: x.cond });
+        sit.push({ ...FONDO, COD_ISCRITTO: x.id, STATO: x.uscita && x.uscita.data <= d ? 3 : x.anni[y] && x.anni[y].versante ? 1 : 2 });
       }
       return [{ voce: "R1000110", desc: "Anagrafica dell'iscritto", righe: ana }, { voce: "R1000111", desc: "Situazione a fine anno", righe: sit }];
     },
@@ -388,7 +395,7 @@ function creaMotore(D, opts = {}) {
       for (const x of D.iscritti) {
         if (x.adesione > d || (x.uscita && x.uscita.data < `${y}-01-01`)) continue;
         const a = x.anni[y] || { ca: 0, cd: 0, tfr: 0, pos: 0 };
-        rap.push({ COD_ISCRITTO: x.id, COD_COMPARTO: COMP[comparto(x, d)].cod, TIPO_ADE: x.tipo_ade, DATA_ADESIONE: x.adesione.replace(/-/g, ""), CONTR_ADERENTE: a.ca, CONTR_DATORE: a.cd, CONTR_TFR: a.tfr, POSIZIONE: a.pos || 0 });
+        rap.push({ ...CMP(comparto(x, d)), COD_ISCRITTO: x.id, TIPO_ADE: x.tipo_ade, DATA_ADESIONE: x.adesione.replace(/-/g, ""), CONTR_ADERENTE: a.ca, CONTR_DATORE: a.cd, CONTR_TFR: a.tfr, POSIZIONE: a.pos || 0 });
         for (const e of x.eventi) if (e.data.startsWith(y)) {
           if (e.tipo === "anticipazione") ant.push({ COD_ISCRITTO: x.id, CAUSALE_ANT: e.causale, DATA_EVENTO: e.data.replace(/-/g, ""), IMPORTO: e.importo });
           if (e.tipo === "rita") rita.push({ COD_ISCRITTO: x.id, DATA_EVENTO: e.data.replace(/-/g, ""), IMPORTO: e.importo });
@@ -399,11 +406,11 @@ function creaMotore(D, opts = {}) {
     "I.28"(d) {
       const y = d.slice(0, 4); const righe = [];
       const CAUS = { riscatto_totale: 1, decesso: 2, trasf_out: 3, capitale: 4, rendita: 5 };
-      for (const x of D.iscritti) if (x.uscita && x.uscita.data.startsWith(y)) righe.push({ COD_ISCRITTO: x.id, CAUSALE: CAUS[x.uscita.causale], DATA_EVENTO: x.uscita.data.replace(/-/g, ""), IMPORTO: x.uscita.importo, STATO_LIQ: 2, TIPO_FONDO: x.uscita.verso || 998 });
+      for (const x of D.iscritti) if (x.uscita && x.uscita.data.startsWith(y)) righe.push({ ...FONDO, COD_ISCRITTO: x.id, CAUSALE: CAUS[x.uscita.causale], DATA_EVENTO: x.uscita.data.replace(/-/g, ""), IMPORTO: x.uscita.importo, STATO_LIQ: 2, TIPO_FONDO: x.uscita.verso || 998 });
       return righe.length ? [{ voce: "R1000140", desc: "Uscite dell'anno", righe }] : [];
     },
     "I.29"(d) {
-      const righe = D.pensionati.filter((p) => p.decorrenza <= d).map((p) => ({ COD_PENSIONATO: p.id, SESSO: p.sesso, ANNO_NASCITA: p.nascita, TIPO_PENS: p.tipo, DECORRENZA: p.decorrenza.replace(/-/g, ""), RENDITA_ANNUA: p.rendita_annua }));
+      const righe = D.pensionati.filter((p) => p.decorrenza <= d).map((p) => ({ ...FONDO, COD_PENSIONATO: p.id, SESSO: p.sesso, ANNO_NASCITA: p.nascita, TIPO_PENS: p.tipo, DECORRENZA: p.decorrenza.replace(/-/g, ""), RENDITA_ANNUA: p.rendita_annua }));
       return righe.length ? [{ voce: "R1000150", desc: "Singolo pensionato: anagrafica e rendita", righe }] : [];
     },
   };
@@ -417,8 +424,8 @@ function creaMotore(D, opts = {}) {
     "II.5"() { return [{ voce: "R2000040", desc: "Comparti", righe: F.comparti.flatMap((c) => [["Denominazione", c.nome], ["Categoria", c.categoria], ["Garanzia di risultato", c.garanzia || "Nessuna"], ["Valorizzazione della quota", "Mensile"], ["Classi di quota", "Unica"]].map(([k, v]) => ({ ...CMP(c.id), CAMPO: k, VALORE: String(v) }))) }]; },
     "II.6"() { return [{ voce: "R2000050", desc: "Documento sulla politica di investimento", righe: F.comparti.flatMap((c) => [["Data del documento", F.dpi_data], ["Orizzonte temporale", c.orizzonte], ["Rendimento medio annuo atteso (%)", c.rend_atteso], ["Variabilità del rendimento (%)", c.var_rend], ["Probabilità di rendimento inferiore al TFR (%)", c.prob_sotto], ["Duration media (anni)", c.duration], ["Limite massimo azionario (%)", c.max_az]].map(([k, v]) => ({ ...CMP(c.id), CAMPO: k, VALORE: String(v) }))) }]; },
     "II.7"() { return [{ voce: "R2000060", desc: "Gestione finanziaria e benchmark del comparto", righe: F.comparti.flatMap((c) => [["Stile di gestione", "Indiretta tramite mandati"], ["Turnover di portafoglio", c.turnover], ...c.benchmark.map((b, i) => [`Benchmark ${i + 1}`, `${b[0]} · Bloomberg ${b[1]} · Datastream ${b[2]} · peso ${b[3]}%`])].map(([k, v]) => ({ ...CMP(c.id), CAMPO: k, VALORE: String(v) }))) }]; },
-    "II.8"() { return [{ voce: "R2000070", desc: "Mandati di gestione", righe: F.mandati.flatMap((m) => [["Gestore", m.gestore], ["LEI del gestore", m.lei], ["Data di stipula/decorrenza", m.inizio], ["Scadenza della convenzione", m.fine], ["Commissione di gestione (%)", m.comm_gest], ["Commissione di incentivo (% dell'extra-rendimento)", m.comm_inc], ["Garanzia di risultato", m.garanzia ? "Sì" : "No"]].map(([k, v]) => ({ COD_MANDATO: m.cod, CAMPO: k, VALORE: String(v) }))) }]; },
-    "II.9"() { return [{ voce: "R2000080", desc: "Gestione finanziaria e benchmark del mandato", righe: F.mandati.flatMap((m) => [["Tipologia di mandato", m.tipo], ["Stile di gestione", m.stile], ["Quota del comparto affidata (%)", Math.round(m.quota * 100)], ["Comparto", COMP[m.comparto].nome]].map(([k, v]) => ({ COD_MANDATO: m.cod, CAMPO: k, VALORE: String(v) }))) }]; },
+    "II.8"() { return [{ voce: "R2000070", desc: "Mandati di gestione", righe: F.mandati.flatMap((m) => [["Gestore", m.gestore], ["LEI del gestore", m.lei], ["Data di stipula/decorrenza", m.inizio], ["Scadenza della convenzione", m.fine], ["Commissione di gestione (%)", m.comm_gest], ["Commissione di incentivo (% dell'extra-rendimento)", m.comm_inc], ["Garanzia di risultato", m.garanzia ? "Sì" : "No"]].map(([k, v]) => ({ ...MND(m.cod), CAMPO: k, VALORE: String(v) }))) }]; },
+    "II.9"() { return [{ voce: "R2000080", desc: "Gestione finanziaria e benchmark del mandato", righe: F.mandati.flatMap((m) => [["Tipologia di mandato", m.tipo], ["Stile di gestione", m.stile], ["Quota del comparto affidata (%)", Math.round(m.quota * 100)], ["Comparto", COMP[m.comparto].nome]].map(([k, v]) => ({ ...MND(m.cod), CAMPO: k, VALORE: String(v) }))) }]; },
   });
 
   function statoPatrimoniale(d) {
@@ -438,7 +445,7 @@ function creaMotore(D, opts = {}) {
       A.add("C0008904", "Altre passività: debito per imposta sostitutiva", 2, "€", k, -x.debito_imposta);
       A.add("C0009700", "Garanzie di risultato maturate", 2, "€", k, x.garanzie);
       A.add("C0009100", "Patrimonio (attivo netto destinato alle prestazioni)", 2, "€", k, x.andp);
-      for (const [m, v] of Object.entries(x.per_mandato)) A.add("C0009902", "Gestione finanziaria del mandato: titoli", 2, "€", { COD_MANDATO: +m }, v);
+      for (const [m, v] of Object.entries(x.per_mandato)) A.add("C0009902", "Gestione finanziaria del mandato: titoli", 2, "€", MND(m), v);
     }
     return A.out();
   }
@@ -483,7 +490,7 @@ function creaMotore(D, opts = {}) {
     const y = d.slice(0, 4);
     if (tav === "I.1") {
       const s = SERIE.get(d);
-      const tot = somma(cubi, "C0000100"); const perComp = F.comparti.reduce((t, c) => t + s.comparti[c.id].iscritti, 0);
+      const tot = somma(cubi, "C0000102"); const perComp = F.comparti.reduce((t, c) => t + s.comparti[c.id].iscritti, 0);
       out.push(quadra(tot, perComp, 0, "Iscritti a fine periodo coerenti con le posizioni per comparto", "Iscritti non coerenti con le posizioni per comparto"));
       const prev = D.serie[D.serie.indexOf(s) - 1];
       for (const c of F.comparti) {
@@ -494,7 +501,8 @@ function creaMotore(D, opts = {}) {
     }
     if (tav === "I.2") {
       const i1 = CALC["I.1"](d);
-      out.push(quadra(somma(cubi, "C0002100"), somma(i1, "C0000100"), 0, "Iscritti a fine trimestre = Tav. I.1 del mese di chiusura", "Iscritti non coerenti con la Tav. I.1"));
+      out.push(quadra(somma(cubi, "C0002104"), somma(cubi, "C0002102"), 0, "Iscritti per tipologia di adesione = iscritti per condizione professionale", "Ripartizioni degli iscritti non coerenti", {}, err));
+      out.push(quadra(somma(cubi, "C0002102"), somma(i1, "C0000102"), 0, "Iscritti a fine trimestre = Tav. I.1 del mese di chiusura", "Iscritti non coerenti con la Tav. I.1"));
       const a = inizioPeriodo("T", d);
       const contribI1 = dateContabili("M", [+y]).filter((x) => x >= a && x <= d).reduce((t, m) => t + somma(CALC["I.1"](m), "C0000300"), 0);
       const contribI2 = ["C0006102", "C0006104", "C0006106"].reduce((t, v) => t + somma(cubi, v), 0);
@@ -502,8 +510,8 @@ function creaMotore(D, opts = {}) {
       const prevD = dateContabili("T", [+y - 1, +y]).filter((x) => x < d).pop();
       if (prevD && D.serie.some((s) => s.fine === prevD)) {
         const ini = D.iscritti.filter((x) => attivo(x, prevD)).length;
-        const nuovi = somma(cubi, "C0002300"); const usc = D.iscritti.filter((x) => x.uscita && inP(x.uscita.data, a, d)).length;
-        out.push(quadra(ini + nuovi - usc, somma(cubi, "C0002100"), 0, `Movimentazione iscritti quadrata: ${ini} iniziali + ${nuovi} nuovi − ${usc} usciti`, "Movimentazione iscritti non quadrata"));
+        const nuovi = somma(cubi, "C0002302"); const usc = D.iscritti.filter((x) => x.uscita && inP(x.uscita.data, a, d)).length;
+        out.push(quadra(ini + nuovi - usc, somma(cubi, "C0002102"), 0, `Movimentazione iscritti quadrata: ${ini} iniziali + ${nuovi} nuovi − ${usc} usciti`, "Movimentazione iscritti non quadrata"));
       }
     }
     if (tav === "I.3" || tav === "I.3B") {
@@ -564,7 +572,7 @@ function creaMotore(D, opts = {}) {
       const q4 = CALC["I.2"](`${y}-12-31`);
       if (tav === "I.26") {
         const att = cubi.find((c) => c.voce === "R1000111").righe.filter((r) => r.STATO !== 3).length;
-        out.push(quadra(att, somma(q4, "C0002100"), 0, "Iscritti attivi = Tav. I.2 del quarto trimestre", "Iscritti attivi diversi dalla Tav. I.2"));
+        out.push(quadra(att, somma(q4, "C0002102"), 0, "Iscritti attivi = Tav. I.2 del quarto trimestre", "Iscritti attivi diversi dalla Tav. I.2"));
         const nv = cubi.find((c) => c.voce === "R1000111").righe.filter((r) => r.STATO === 2).length;
         out.push(quadra(nv, somma(q4, "C0019600"), 0, "Iscritti non versanti = Tav. I.2 (voce C00196)", "Iscritti non versanti diversi dalla Tav. I.2"));
       } else {
@@ -630,5 +638,5 @@ function creaMotore(D, opts = {}) {
   };
 }
 
-root.StatMotore = { creaMotore, CATALOGO, SURVEY, DOM, DIMLAB, NUMDEC, dateContabili, etichettaData, scadenza, inizioPeriodo, NON_DOVUTE_NOTE };
+root.StatMotore = { creaMotore, CATALOGO, SURVEY, DOM, DIMLAB, DIMDOM, NUMDEC, dateContabili, etichettaData, scadenza, inizioPeriodo, NON_DOVUTE_NOTE };
 })(typeof window !== "undefined" ? window : globalThis);

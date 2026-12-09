@@ -7,10 +7,10 @@ Produzione delle segnalazioni statistiche e di vigilanza COVIP per i fondi pensi
 - **Control room**: stato e avanzamento di ogni tavola per anno, per rilevazione e in una matrice tavole × periodi, con scadenze di invio, ritardi, anomalie aperte e registro delle attività.
 - **Dati del fondo**: i file sorgente da cui si popolano le tavole, con anteprima ed esportazione CSV.
 - **Produzione di prova**: elabora le tavole di un anno (tutte o per rilevazione e data contabile), esegue i controlli formali e di quadratura e registra l'elaborazione.
-- **Tavole**: consultazione di ogni tavola per periodo (voci, sottovoci, variabili decodificate, valore e MISURA a virgola virtuale), controlli con rettifiche guidate e workflow di verifica e autorizzazione alla validazione:
+- **Tavole**: consultazione di ogni tavola per periodo in due viste, a schede oppure nello schema del Manuale (voci e sottovoci in riga, comparti o mandati in colonna con il totale, variabili di classificazione e loro domini; per le tavole disaggregate il tracciato con le variabili in colonna), controlli con rettifiche guidate e workflow di verifica e autorizzazione alla validazione:
   Elaborata → In verifica (Operatore) → Verificata (Verificatore, nota obbligatoria se ci sono avvisi) → Validata (Responsabile). Respinta e revoca riportano la tavola indietro. Se i dati cambiano dopo l'elaborazione (impronta diversa) la tavola non può avanzare.
 - **Produzione XML**: un file per rilevazione e data contabile nel formato INFOSTAT, generato quando tutte le tavole sono validate (o come bozza per prove tecniche).
-- **Storage**: archivio dei file XML con impronte delle tavole, verifica di coerenza, anteprima, download e ZIP annuale con `riepilogo.csv`.
+- **Storage**: archivio dei file XML con impronte delle tavole, esito della validazione XSD, verifica di coerenza, anteprima, download e ZIP annuale con `riepilogo.csv`; validazione di file XML prodotti altrove e download degli schemi COVIP.
 
 ## Riferimenti normativi
 
@@ -28,7 +28,11 @@ Manuale delle segnalazioni statistiche e di vigilanza dei fondi pensione (Circ. 
 
 L'ultima cifra del codice di rilevazione indica la tipologia di forma (2 = fondo negoziale). Le tavole I.10, I.12 e I.12.bis non sono dovute dai fondi negoziali; le voci delle ex I.8 e I.8.bis sono confluite nella I.2.
 
-Codici voce (`C00001`…), codici riga (`R1000001`…), struttura del messaggio XML (`message`/`header`/`dataSegment`/`cube`/`obs`/`dim`), virgola virtuale e segnalazione vuota `SV000000` seguono il Manuale. **I codici di sottovoce, le codifiche di alcuni domini e i codici fondo/comparto/mandato sono illustrativi**: prima di un invio reale vanno allineati alle tavole di dominio ufficiali e validati con `message.xsd`/`cube.xsd` e con il file `esempio1.xml` pubblicati dalla COVIP.
+Il formato XML segue `schemi/message.xsd`, `schemi/cube.xsd` ed `schemi/esempio13.xml` della COVIP: namespace `message` sul documento e `cube` sui cubi, `timeProduction` nel formato `aaaa-mm-gg hh:mm:ss`, un `<cube id="{SURVEY}_{VOCESOTVOCE}" lastObsId="0">` per ogni osservazione con un solo `<obs id="0">`, variabili come `<dim name value/>`, virgola virtuale e segnalazione vuota `SV000000`. Come nell'esempio, le osservazioni di comparto riportano COD_FONDO, COD_SEZIONE e COD_COMPARTO (codici costruiti per concatenazione: fondo 2999, sezione 299901, comparti 29990101…, mandati 2999010101…) e la voce C00001 è ripartita nelle sottovoci 02 (per condizione professionale) e 04 (per tipologia di adesione); la stessa ripartizione è applicata per analogia a C00021 e C00023.
+
+Tutti i 48 file generabili per il 2025-2026 sono validi con xmllint contro gli XSD (`node test/valida-xsd.cjs`). Nell'app ogni file è validato anche con i controlli di coerenza INFOSTAT; da notare che `esempio13.xml`, pur valido per l'XSD, contiene spazi negli id di alcuni cubi e nel nome ` MISURA `, che il validatore segnala.
+
+**Restano illustrativi** i codici delle sottovoci diverse da quelle dell'esempio, alcune codifiche dei domini e i codici fondo/comparto/mandato: prima di un invio reale vanno allineati alle tavole di dominio ufficiali.
 
 ## Struttura
 
@@ -41,6 +45,8 @@ js/app.js             applicazione (workflow, persistenza, UI)
 data/*.json           dati sintetici del fondo 2025-2026
 scripts/genera-dati.mjs  generatore dei dati sintetici (node scripts/genera-dati.mjs)
 test/prova-motore.cjs    calcola tutte le tavole e stampa i controlli non superati
+test/valida-xsd.cjs      genera tutti i file XML e li valida con xmllint
+schemi/                  message.xsd, cube.xsd, esempio13.xml (COVIP)
 ```
 
 ## Dati sintetici
