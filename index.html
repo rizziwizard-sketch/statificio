@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StatificIO</title>
+<meta name="claude:search" content="StatificIO produce le segnalazioni statistiche e di vigilanza COVIP di un fondo pensione: popola le tavole del Manuale dai file del fondo, esegue i controlli di quadratura, gestisce verifica e autorizzazione alla validazione e genera i file XML di prova per INFOSTAT. Una control room riassume stato e avanzamento di ogni tavola. Interfaccia con barra laterale bianca e schede su fondo grigio chiaro, simile a un gestionale di reporting regolamentare.">
+<link rel="icon" href="img/statificio.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/statificio.css">
+</head>
+<body>
+<!-- ============ LOGIN ============ -->
+<section id="login" class="hidden">
+  <form class="login-card" id="loginForm" autocomplete="on">
+    <img src="img/hep.png" alt="HEP Consulting &amp; AI Technology" style="width:150px">
+    <div style="display:flex;gap:14px;align-items:center"><img class="jicon" src="img/statificio.svg" alt="">
+      <div><h1>StatificIO</h1><div class="slogan" style="margin-top:4px">Segnalazioni COVIP</div></div>
+    </div>
+    <div class="field"><label for="lu">Utente</label><input class="input" id="lu" name="username" autocomplete="username" required></div>
+    <div class="field"><label for="lp">Password</label><input class="input" id="lp" name="password" type="password" autocomplete="current-password" required></div>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn primary" type="submit" style="justify-content:center;padding:12px">Accedi</button>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <aside class="side">
+    <button class="side-toggle" type="button" id="sideToggle" aria-label="Nascondi o mostra il menu" title="Nascondi o mostra il menu"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 6-6 6 6 6"/></svg></button>
+    <div class="brand">
+      <img class="logo" src="img/hep.png" alt="HEP Consulting &amp; AI Technology">
+      <div class="app-name"><img class="jicon" src="img/statificio.svg" alt=""><span class="txt">StatificIO</span></div>
+      <div class="slogan">Segnalazioni COVIP</div>
+    </div>
+    <div class="eyebrow" style="padding:0 6px">Vigilanza e statistiche</div>
+    <nav class="nav" role="tablist" aria-label="Sezioni">
+      <button role="tab" data-tab="control" title="Control room">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span class="lbl">Control room</span></button>
+      <button role="tab" data-tab="dati" title="Dati del fondo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg>
+        <span class="lbl">Dati del fondo</span><span class="count" id="cntDati">…</span></button>
+      <button role="tab" data-tab="prova" title="Produzione di prova">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
+        <span class="lbl">Produzione di prova</span></button>
+      <button role="tab" data-tab="tavole" title="Tavole e validazione">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/></svg>
+        <span class="lbl">Tavole</span><span class="count" id="cntTav">0</span></button>
+      <button role="tab" data-tab="xml" title="Produzione XML">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5"/></svg>
+        <span class="lbl">Produzione XML</span></button>
+      <button role="tab" data-tab="storage" title="Storage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v6.5c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8V5.5"/><path d="M4 12v6.5c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8V12"/></svg>
+        <span class="lbl">Storage</span><span class="count" id="cntSto">0</span></button>
+    </nav>
+    <div class="foot">
+      <div class="rolebox"><span class="lab muted" style="font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">Ruolo nel processo</span>
+        <div class="seg role-seg" id="roleSeg"><button data-v="operatore" aria-pressed="true">Operatore</button><button data-v="verificatore" aria-pressed="false">Verificatore</button><button data-v="responsabile" aria-pressed="false">Responsabile</button></div></div>
+      <div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span class="txt muted">Utente: <b style="color:var(--ink)">admin</b></span>
+        <button class="btn small" id="logout" title="Esci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg><span class="txt">Esci</span></button></div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="storeMsg"></div>
+    <!-- ================= CONTROL ROOM ================= -->
+    <section id="sec-control" class="hidden">
+      <div class="page-head">
+        <div><div class="eyebrow">Avanzamento</div><h1>Control room</h1>
+          <p>Stato di ogni tavola COVIP per l'anno scelto: dall'elaborazione di prova alla validazione e alla produzione del file XML, con le scadenze di invio previste dal Manuale.</p></div>
+        <div class="seg anno-seg" data-anno></div>
+      </div>
+      <div class="tiles" id="crTiles"></div>
+      <div class="card">
+        <div class="card-head"><h2>Avanzamento per rilevazione</h2>
+          <div class="legend"><span><i class="st-validata"></i>Validata</span><span><i class="st-verificata"></i>Verificata</span><span><i class="st-in_verifica"></i>In verifica</span><span><i class="st-elaborata"></i>Elaborata</span><span><i class="st-respinta"></i>Respinta</span><span><i class="st-da"></i>Da elaborare</span></div></div>
+        <div class="tbl-wrap" style="max-height:none"><table>
+          <thead><tr><th>Rilevazione</th><th>Periodicità</th><th class="r">Tavole</th><th class="r">Adempimenti</th><th style="min-width:200px">Stato delle tavole</th><th class="r">Validate</th><th class="r">File XML</th><th>Prossima scadenza</th></tr></thead>
+          <tbody id="crSurvey"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Matrice tavole × periodi</h2><span class="muted" style="font-size:12.5px">Fai clic su una cella per aprire la tavola · bordo rosso: scadenza superata senza file XML</span></div>
+        <div class="scroll-x"><div class="matrix" id="crMatrix"></div></div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <div class="card-head"><h2>Anomalie aperte</h2><span class="pill off" id="crAnomCount">0</span></div>
+          <div id="crAnom"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Attività recenti</h2></div>
+          <div class="timeline" id="crLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DATI DEL FONDO ================= -->
+    <section id="sec-dati" class="hidden">
+      <div class="page-head">
+        <div><div class="eyebrow">Fonti</div><h1>Dati del fondo</h1>
+          <p>I file del fondo da cui StatificIO popola le tavole: anagrafica e posizioni degli iscritti, serie mensili dei comparti, contabilità, portafoglio del depositario, derivati e reclami. <span class="muted">Dati sintetici di esempio per il 2025 e il 2026, con due anomalie volute per collaudare i controlli.</span></p></div>
+      </div>
+      <div class="tiles" id="dtTiles"></div>
+      <div class="card">
+        <div class="card-head"><h2>File sorgente</h2></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>File</th><th>Contenuto</th><th class="r">Record</th><th>Copertura</th><th>Alimenta</th><th class="r">Dimensione</th><th></th></tr></thead>
+          <tbody id="dtFiles"><tr><td colspan="7"><div class="loading"><span class="spinner dark"></span> Caricamento dei file del fondo…</div></td></tr></tbody>
+        </table></div>
+      </div>
+      <div class="grid2" style="gap:22px">
+        <div class="card"><div class="card-head"><h2>Comparti</h2></div><div class="tbl-wrap"><table><thead><tr><th>Codice</th><th>Comparto</th><th>Orizzonte</th><th class="r">Patrimonio fine anno</th><th class="r">Quota</th></tr></thead><tbody id="dtComp"></tbody></table></div></div>
+        <div class="card"><div class="card-head"><h2>Mandati di gestione</h2></div><div class="tbl-wrap"><table><thead><tr><th>Codice</th><th>Gestore</th><th>Comparto</th><th>Tipologia</th><th class="r">Comm.</th></tr></thead><tbody id="dtMand"></tbody></table></div></div>
+      </div>
+    </section>
+
+    <!-- ================= PRODUZIONE DI PROVA ================= -->
+    <section id="sec-prova" class="hidden">
+      <div class="page-head">
+        <div><div class="eyebrow">Elaborazione</div><h1>Produzione di prova</h1>
+          <p>Popola le tavole dai file del fondo ed esegue subito i controlli formali e di quadratura. Ogni tavola elaborata entra nel processo di verifica; quelle già validate restano intatte, a meno che tu non scelga di rielaborarle.</p></div>
+      </div>
+      <div class="card">
+        <h2>1 · Anno e rilevazioni</h2>
+        <div class="grid4">
+          <div class="field"><span class="lab">Anno</span><div class="seg" data-anno></div></div>
+          <div class="field" style="grid-column:span 3"><label for="pvPeriodo">Data contabile</label><select class="input" id="pvPeriodo"></select></div>
+        </div>
+        <div class="field"><span class="lab">Rilevazioni da elaborare</span><div class="actions-row" id="pvSurvey"></div></div>
+        <label class="check"><input type="checkbox" id="pvRival"> Rielabora anche le tavole già verificate o validate (tornano in stato Elaborata se i dati cambiano)</label>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>2 · Avvio</h2><div class="actions-row"><span class="pill run" id="pvCount">0 tavole</span><button class="btn primary" id="pvGo">Avvia elaborazione</button></div></div>
+        <div id="pvRun" class="hidden" style="display:grid;gap:10px">
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b id="pvRunTxt"></b><span class="muted num" id="pvRunPct"></span></div>
+          <div class="bar" id="pvBar"><i></i></div>
+        </div>
+        <div id="pvEsito"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Storico elaborazioni</h2></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Avviata</th><th>Anno</th><th>Rilevazioni</th><th>Data contabile</th><th class="r">Tavole</th><th class="r">Senza rilievi</th><th class="r">Avvisi</th><th class="r">Errori</th><th>Ruolo</th><th class="r">Durata</th></tr></thead>
+          <tbody id="pvHist"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= TAVOLE ================= -->
+    <section id="sec-tavole" class="hidden">
+      <div id="tvList" style="display:grid;gap:22px">
+        <div class="page-head">
+          <div><div class="eyebrow">Consultazione e validazione</div><h1>Tavole</h1>
+            <p>Apri una tavola per consultarne i dati, rivedere i controlli e farla avanzare: l'Operatore la invia in verifica, il Verificatore la approva o la respinge, il Responsabile ne autorizza la validazione. Cambia ruolo dalla barra laterale.</p></div>
+          <div class="seg anno-seg" data-anno></div>
+        </div>
+        <div class="card">
+          <div class="grid4">
+            <div class="field"><label for="fSurvey">Rilevazione</label><select class="input" id="fSurvey"><option value="">Tutte</option></select></div>
+            <div class="field"><label for="fStato">Stato</label><select class="input" id="fStato"><option value="">Tutti</option><option value="da">Da elaborare</option><option value="elaborata">Elaborata</option><option value="respinta">Respinta</option><option value="in_verifica">In verifica</option><option value="verificata">Verificata</option><option value="validata">Validata</option></select></div>
+            <div class="field"><label for="fEsito">Controlli</label><select class="input" id="fEsito"><option value="">Tutti</option><option value="ok">Senza rilievi</option><option value="avviso">Con avvisi</option><option value="errore">Con errori</option></select></div>
+            <div class="field"><label for="fCerca">Cerca</label><input class="input" id="fCerca" placeholder="Tavola o titolo"></div>
+          </div>
+          <div class="actions-row"><span class="muted" id="tvInfo"></span><span style="flex:1"></span>
+            <button class="btn small" id="tvBulkSend">Invia in verifica le elaborate senza errori</button>
+            <button class="btn small" id="tvBulkVer">Approva le verifiche senza rilievi</button>
+            <button class="btn small" id="tvBulkVal">Autorizza le verificate</button></div>
+          <div class="tbl-wrap"><table>
+            <thead><tr><th>Tavola</th><th>Titolo</th><th>Rilevazione</th><th>Periodo</th><th class="r">Osservazioni</th><th>Controlli</th><th>Stato</th><th>Aggiornata</th><th></th></tr></thead>
+            <tbody id="tvRows"></tbody>
+          </table></div>
+          <p class="muted" style="margin:0;font-size:12.5px" id="tvNonDovute"></p>
+        </div>
+      </div>
+      <div id="tvDetail" class="hidden" style="display:grid;gap:22px"></div>
+    </section>
+
+    <!-- ================= PRODUZIONE XML ================= -->
+    <section id="sec-xml" class="hidden">
+      <div class="page-head">
+        <div><div class="eyebrow">Trasmissione</div><h1>Produzione XML</h1>
+          <p>Un file per rilevazione e data contabile, nel formato INFOSTAT (<code>message</code>, <code>header</code>, cubi con le variabili come <code>dim</code>). Si genera quando tutte le tavole della rilevazione sono validate e finisce nello Storage. Il file di bozza, con tavole non ancora validate, serve solo per le prove tecniche.</p></div>
+        <div class="seg anno-seg" data-anno></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Rilevazioni dell'anno</h2>
+          <div class="actions-row"><label class="check"><input type="checkbox" id="xmBozza"> Consenti file di bozza</label><button class="btn brand" id="xmAll">Genera tutti i file pronti</button></div></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Rilevazione</th><th>Data contabile</th><th>Tavole</th><th style="min-width:160px">Validazione</th><th>Ultimo file</th><th>Scadenza</th><th></th></tr></thead>
+          <tbody id="xmRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ================= STORAGE ================= -->
+    <section id="sec-storage" class="hidden">
+      <div class="page-head">
+        <div><div class="eyebrow">Archivio</div><h1>Storage</h1>
+          <p>I file XML di prova prodotti restano conservati qui con l'impronta delle tavole validate da cui derivano: consultali, scaricali singolarmente o come archivio ZIP.</p></div>
+        <div class="seg anno-seg" data-anno></div>
+      </div>
+      <div class="tiles" id="stTiles"></div>
+      <div class="card">
+        <div class="card-head"><h2>File XML</h2><div class="actions-row"><button class="btn small" id="stZip">Scarica ZIP dell'anno</button></div></div>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>File</th><th>Rilevazione</th><th>Data contabile</th><th>Tipo</th><th class="r">Cubi</th><th class="r">Osservazioni</th><th class="r">Dimensione</th><th>Prodotto</th><th>Coerenza</th><th></th></tr></thead>
+          <tbody id="stRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="js/motore.js"></script>
+<script src="js/xml.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
